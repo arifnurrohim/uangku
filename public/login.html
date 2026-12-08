@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#00367A">
+  <title>Masuk — UangKu</title>
+  <script>
+    try { if (localStorage.getItem('uangku-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%2300367A'/%3E%3Ctext x='50' y='68' font-size='52' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'%3ERp%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Red+Hat+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="assets/fontawesome/css/all.min.css?v=7.3.1">
+  <link rel="stylesheet" href="css/tailwind.css?v=20261208d">
+</head>
+<body class="min-h-screen bg-light-surface">
+  <main class="min-h-screen flex items-center justify-center p-4 sm:p-8">
+    <div class="w-full max-w-md flex flex-col gap-6">
+      <div class="flex flex-col items-center gap-3 text-center">
+        <div class="w-12 h-12 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[26px]" aria-hidden="true">account_balance_wallet</span>
+        </div>
+        <div>
+          <h1 class="font-headline text-headline-lg text-light-on-surface">UangKu</h1>
+          <p class="font-body text-body-md text-light-on-surface-variant">Pencatat pengeluaran pribadi</p>
+        </div>
+      </div>
+
+      <article class="bg-light-surface-container-lowest rounded-xl p-6 sm:p-8 border border-light-outline-variant/50 flex flex-col gap-5">
+        <div>
+          <h2 class="font-title text-title-lg text-light-on-surface">Masuk ke akunmu</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant">Gunakan username dan kata sandi.</p>
+        </div>
+
+        <form id="login-form" class="flex flex-col gap-4" novalidate>
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-light-on-surface">Username</span>
+            <input name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="username" required class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-on-surface-variant/60 focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+          </label>
+
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-light-on-surface">Kata sandi</span>
+            <input name="password" type="password" autocomplete="current-password" placeholder="••••••" required class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-on-surface-variant/60 focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+          </label>
+
+          <p id="form-error" class="hidden font-body text-body-md text-light-error bg-light-error-container text-light-on-error-container rounded-md px-3 py-2"></p>
+
+          <button id="submit-btn" type="submit" class="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2">
+            <span>Masuk</span>
+          </button>
+        </form>
+
+        <div class="flex items-center gap-3">
+          <span class="h-px flex-1 bg-light-outline-variant/60"></span>
+          <span class="font-label text-label-sm text-light-on-surface-variant">atau</span>
+          <span class="h-px flex-1 bg-light-outline-variant/60"></span>
+        </div>
+
+        <button id="demo-btn" type="button" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-light-surface-container-low text-light-primary border border-light-outline-variant font-label text-label-md hover:bg-light-surface-container transition-colors">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">play_circle</span>
+          <span>Coba akun demo</span>
+        </button>
+
+        <p class="text-center font-body text-label-sm text-light-on-surface-variant">
+          Data demo terpisah per browser dan direset otomatis setelah 12 jam.
+        </p>
+      </article>
+
+      <p class="text-center font-body text-body-md text-light-on-surface-variant">
+        Belum punya akun?
+        <a href="register.html" class="font-label text-label-md text-light-primary hover:underline">Buat akun baru</a>
+      </p>
+    </div>
+  </main>
+
+  <script src="js/api.js?v=20261208d"></script>
+  <script>
+    (function () {
+      const form = document.getElementById('login-form');
+      const errorBox = document.getElementById('form-error');
+      const submitBtn = document.getElementById('submit-btn');
+      const demoBtn = document.getElementById('demo-btn');
+
+      api.me().then(() => { window.location.href = './'; }).catch(function () {});
+
+      function showError(message) {
+        errorBox.textContent = message;
+        errorBox.classList.remove('hidden');
+      }
+
+      async function login(username, password) {
+        errorBox.classList.add('hidden');
+        submitBtn.disabled = true;
+        submitBtn.querySelector('span').textContent = 'Memproses…';
+        try {
+          await api.login(username, password);
+          window.location.href = './';
+        } catch (err) {
+          showError(err.message);
+          submitBtn.disabled = false;
+          submitBtn.querySelector('span').textContent = 'Masuk';
+        }
+      }
+
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        const data = new FormData(form);
+        const username = String(data.get('username') || '').trim();
+        const password = String(data.get('password') || '');
+        if (!username || !password) {
+          showError('Username dan kata sandi wajib diisi.');
+          return;
+        }
+        login(username, password);
+      });
+
+      demoBtn.addEventListener('click', async function () {
+        errorBox.classList.add('hidden');
+        demoBtn.disabled = true;
+        const label = demoBtn.querySelector('span:last-child');
+        const original = label.textContent;
+        label.textContent = 'Menyiapkan demo…';
+        try {
+          if (typeof api.demo === 'function') {
+            await api.demo();
+          } else {
+            await api.request('/api/auth/demo', { method: 'POST' });
+          }
+          window.location.href = './';
+        } catch (err) {
+          showError(err.message);
+          demoBtn.disabled = false;
+          label.textContent = original;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

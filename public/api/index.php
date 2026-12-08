@@ -1,0 +1,1621 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * UangKu API — versi PHP + SQLite untuk Synology Web Station.
+ * Frontend memanggil: api/index.php?r=<route>
+ */
+
+date_default_timezone_set(getenv('UANGKU_TZ') ?: 'Asia/Jakarta');
+
+header('Content-Type: application/json; charset=utf-8');
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+header('Cache-Control: no-store');
+
+const MONTH_RE = '/^\d{4}-(0[1-9]|1[0-2])$/';
+const DATE_RE = '/^\d{4}-\d{2}-\d{2}$/';
+const DAY_LABELS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+const MONTH_NAMES = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const DEFAULT_CATEGORIES = [
+    ['Makan & Minum', 'restaurant', 'secondary'],
+    ['Transportasi', 'directions_car', 'primary'],
+    ['Tagihan & Utilitas', 'receipt_long', 'primary'],
+    ['Belanja Harian', 'shopping_bag', 'primary'],
+];
+
+$isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+
+$sessionDir = getenv('UANGKU_SESSION_DIR') ?: data_dir() . '/sessions';
+if (!is_dir($sessionDir)) {
+    @mkdir($sessionDir, 0775, true);
+}
+if (is_dir($sessionDir) && is_writable($sessionDir)) {
+    session_save_path($sessionDir);
+}
+
+session_set_cookie_params([
+    'lifetime' => 60 * 60 * 24 * 30,
+    'path' => '/',
+    'httponly' => true,
+    'samesite' => 'Lax',
+    'secure' => $isHttps,
+]);
+session_name('uangku_sid');
+session_start();
+
+function respond($data, int $status = 200): void
+{
+    http_response_code($status);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
+function json_body(): array
+{
+    $raw = file_get_contents('php://input');
+    if ($raw === false || $raw === '') {
+        return [];
+    }
+    $decoded = json_decode($raw, true);
+    return is_array($decoded) ? $decoded : [];
+}
+
+function app_root(): string
+{
+    return dirname(__DIR__, 2);
+}
+
+function data_dir(): string
+{
+    $dir = getenv('UANGKU_DATA_DIR') ?: app_root() . '/data';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0775, true);
+    }
+    return $dir;
+}
+
+function cut(string $value, int $length): string
+{
+    return function_exists('mb_substr') ? mb_substr($value, 0, $length) : substr($value, 0, $length);
+}
+
+function text_length(string $value): int
+{
+    return function_exists('mb_strlen') ? mb_strlen($value) : strlen($value);
+}
+
+function require_int($value, int $min, int $max): ?int
+{
+    if (is_int($value)) {
+        $n = $value;
+    } elseif (is_string($value) && preg_match('/^\d+$/', $value)) {
+        $n = (int) $value;
+    } else {
+        return null;
+    }
+    return ($n >= $min && $n <= $max) ? $n : null;
+}
+
+function today_string(): string
+{
+    return date('Y-m-d');
+}
+
+function current_month(): string
+{
+    return date('Y-m');
+}
+
+function shift_date(string $date, int $days): string
+{
+    $ts = strtotime($date . ' 00:00:00');
+    return date('Y-m-d', $ts + ($days * 86400));
+}
+
+function month_label(string $month): string
+{
+    $parts = explode('-', $month);
+    if (count($parts) !== 2) {
+        return $month;
+    }
+    $y = (int) $parts[0];
+    $m = (int) $parts[1];
+    if ($m < 1 || $m > 12) {
+        return $month;
+    }
+    return MONTH_NAMES[$m - 1] . ' ' . $y;
+}
+
+function valid_fiscal_day($value): ?int
+{
+    if (is_string($value) && preg_match('/^\d+$/', $value)) {
+        $value = (int) $value;
+    }
+    if (!is_int($value)) {
+        return null;
+    }
+    return ($value >= 1 && $value <= 31) ? $value : null;
+}
+
+function fiscal_start_day(int $userId): int
+{
+    static $cache = [];
+    if (isset($cache[$userId])) {
+        return $cache[$userId];
+    }
+
+    $stmt = db()->prepare('SELECT fiscal_start_day FROM user_settings WHERE user_id = ?');
+    $stmt->execute([$userId]);
+    $value = $stmt->fetchColumn();
+    $day = valid_fiscal_day($value === false ? 1 : $value) ?? 1;
+    $cache[$userId] = $day;
+    return $day;
+}
+
+function period_key_for_date(string $date, int $startDay): string
+{
+    $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+    if (!$parsed) {
+        return substr(today_string(), 0, 7);
+    }
+    $startDay = valid_fiscal_day($startDay) ?? 1;
+    $year = (int) $parsed->format('Y');
+    $month = (int) $parsed->format('n');
+    $monthStart = new DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month));
+    $lastDay = (int) $monthStart->format('t');
+    $periodStart = $monthStart->setDate($year, $month, min($startDay, $lastDay));
+    if ($parsed >= $periodStart) {
+        return $parsed->format('Y-m');
+    }
+    return $monthStart->modify('-1 month')->format('Y-m');
+}
+
+function current_period_for_user(int $userId): string
+{
+    return period_key_for_date(today_string(), fiscal_start_day($userId));
+}
+
+function normalize_time($value): ?string
+{
+    if ($value === null || $value === '') {
+        return '';
+    }
+    if (!is_string($value)) {
+        return null;
+    }
+    $value = trim($value);
+    if ($value === '') {
+        return '';
+    }
+    if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/', $value)) {
+        return null;
+    }
+    return substr($value, 0, 5);
+}
+
+function settings_payload(int $userId): array
+{
+    $startDay = fiscal_start_day($userId);
+    $period = current_period_for_user($userId);
+    $bounds = period_bounds($period, $startDay);
+    return [
+        'fiscalStartDay' => $startDay,
+        'period' => $period,
+        'periodLabel' => month_label($period),
+        'periodRange' => period_range_label($period, $startDay),
+        'periodStart' => $bounds['start'],
+        'periodEnd' => $bounds['end'],
+    ];
+}
+
+function period_bounds(string $period, int $startDay): array
+{
+    if (!preg_match(MONTH_RE, $period)) {
+        $period = current_month();
+    }
+    $startDay = valid_fiscal_day($startDay) ?? 1;
+    [$year, $month] = array_map('intval', explode('-', $period));
+
+    $monthStart = new DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month));
+    $lastDay = (int) $monthStart->format('t');
+    $start = $monthStart->setDate($year, $month, min($startDay, $lastDay));
+
+    $nextMonthStart = $monthStart->modify('first day of next month');
+    $nextYear = (int) $nextMonthStart->format('Y');
+    $nextMonth = (int) $nextMonthStart->format('n');
+    $nextLastDay = (int) $nextMonthStart->format('t');
+    $nextStart = $nextMonthStart->setDate($nextYear, $nextMonth, min($startDay, $nextLastDay));
+    $end = $nextStart->modify('-1 day');
+
+    return [
+        'start' => $start->format('Y-m-d'),
+        'end' => $end->format('Y-m-d'),
+        'startDate' => $start,
+        'endDate' => $end,
+    ];
+}
+
+function period_range_label(string $period, int $startDay): string
+{
+    $bounds = period_bounds($period, $startDay);
+    $start = $bounds['startDate'];
+    $end = $bounds['endDate'];
+    if ($start->format('Y-m-d') === $start->format('Y-m-01')
+        && $end->format('Y-m-d') === $end->format('Y-m-t')) {
+        return month_label($period);
+    }
+    $startLabel = ((int) $start->format('j')) . ' ' . MONTH_NAMES[(int) $start->format('n') - 1];
+    $endLabel = ((int) $end->format('j')) . ' ' . MONTH_NAMES[(int) $end->format('n') - 1] . ' ' . $end->format('Y');
+    return $startLabel . ' – ' . $endLabel;
+}
+
+function db(): PDO
+{
+    static $pdo = null;
+    if ($pdo instanceof PDO) {
+        return $pdo;
+    }
+
+    $dir = data_dir();
+    if (!is_dir($dir) || !is_writable($dir)) {
+        respond([
+            'error' => 'Folder data/ tidak dapat ditulis. Pastikan folder data/ ada dan diberi izin tulis untuk web server.',
+        ], 500);
+    }
+
+    try {
+        $pdo = new PDO('sqlite:' . $dir . '/uangku.db');
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $pdo->exec('PRAGMA journal_mode = WAL');
+        $pdo->exec('PRAGMA busy_timeout = 5000');
+        $pdo->exec('PRAGMA foreign_keys = ON');
+    } catch (Throwable $e) {
+        error_log('UangKu DB error: ' . $e->getMessage());
+        respond(['error' => 'Database tidak dapat dibuka. Periksa izin folder data/.'], 500);
+    }
+
+    migrate($pdo);
+    return $pdo;
+}
+
+function migrate(PDO $pdo): void
+{
+    $statements = [
+        'CREATE TABLE IF NOT EXISTS users (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            password_hash TEXT NOT NULL,
+            created_at    TEXT NOT NULL DEFAULT (datetime(\'now\'))
+        )',
+        'CREATE TABLE IF NOT EXISTS categories (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            name       TEXT NOT NULL,
+            icon       TEXT NOT NULL DEFAULT \'category\',
+            color      TEXT NOT NULL DEFAULT \'primary\',
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            UNIQUE (user_id, name)
+        )',
+        'CREATE TABLE IF NOT EXISTS transactions (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+            type        TEXT NOT NULL CHECK (type IN (\'expense\', \'income\')),
+            amount      INTEGER NOT NULL CHECK (amount > 0),
+            note        TEXT NOT NULL DEFAULT \'\',
+            date        TEXT NOT NULL,
+            created_at  TEXT NOT NULL DEFAULT (datetime(\'now\'))
+        )',
+        'CREATE INDEX IF NOT EXISTS idx_transactions_user_date ON transactions (user_id, date)',
+        'CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions (category_id)',
+        'CREATE TABLE IF NOT EXISTS budgets (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+            month       TEXT NOT NULL,
+            amount      INTEGER NOT NULL CHECK (amount >= 0),
+            UNIQUE (user_id, category_id, month)
+        )',
+        'CREATE INDEX IF NOT EXISTS idx_budgets_user_month ON budgets (user_id, month)',
+        'CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+        'CREATE TABLE IF NOT EXISTS demo_accounts (
+            user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            created_at INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL
+        )',
+        'CREATE INDEX IF NOT EXISTS idx_demo_accounts_expires ON demo_accounts (expires_at)',
+        'CREATE TABLE IF NOT EXISTS user_settings (
+            user_id          INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            fiscal_start_day INTEGER NOT NULL DEFAULT 1,
+            updated_at       TEXT NOT NULL DEFAULT (datetime(\'now\'))
+        )',
+    ];
+    foreach ($statements as $sql) {
+        $pdo->exec($sql);
+    }
+
+    $columns = $pdo->query('PRAGMA table_info(transactions)')->fetchAll();
+    $names = array_map(static fn (array $col): string => (string) $col['name'], $columns);
+    if (!in_array('time', $names, true)) {
+        $pdo->exec("ALTER TABLE transactions ADD COLUMN time TEXT NOT NULL DEFAULT ''");
+    }
+}
+
+function create_default_categories(PDO $pdo, int $userId): void
+{
+    $stmt = $pdo->prepare(
+        'INSERT INTO categories (user_id, name, icon, color, sort_order) VALUES (?, ?, ?, ?, ?)'
+    );
+    foreach (DEFAULT_CATEGORIES as $i => $category) {
+        $stmt->execute([$userId, $category[0], $category[1], $category[2], $i]);
+    }
+}
+
+function seed_sample_data(PDO $pdo, int $userId): void
+{
+    create_default_categories($pdo, $userId);
+
+    $cats = [];
+    $catStmt = $pdo->prepare('SELECT id, name FROM categories WHERE user_id = ?');
+    $catStmt->execute([$userId]);
+    foreach ($catStmt->fetchAll() as $row) {
+        $cats[$row['name']] = (int) $row['id'];
+    }
+
+    $today = today_string();
+    $month = substr($today, 0, 7);
+    $insertTx = $pdo->prepare(
+        'INSERT INTO transactions (user_id, category_id, type, amount, note, date, time)
+         VALUES (?, ?, ?, ?, ?, ?, ?)'
+    );
+    $insertTx->execute([$userId, null, 'income', 10300000, 'Gaji bulanan', $month . '-01', '08:00']);
+
+    $expenses = [
+        ['Transportasi', 24000, 'Gojek ke Kantor', 0, '07:35'],
+        ['Makan & Minum', 28000, 'Kopi Kenangan', 0, '08:20'],
+        ['Makan & Minum', 32000, 'Warteg Bahari', 1, '12:10'],
+        ['Tagihan & Utilitas', 201500, 'Token Listrik PLN', 2, '19:05'],
+        ['Belanja Harian', 185000, 'Superindo Mingguan', 3, '17:40'],
+        ['Makan & Minum', 580000, 'Makan keluarga akhir pekan', 4, '18:30'],
+        ['Belanja Harian', 155000, 'Indomaret', 5, '20:15'],
+        ['Transportasi', 300000, 'Isi bensin', 5, '06:50'],
+        ['Tagihan & Utilitas', 648500, 'Internet IndiHome', 6, '09:00'],
+        ['Makan & Minum', 1000000, 'Belanja bahan masakan', 6, '10:25'],
+        ['Transportasi', 296000, 'Servis motor', 6, '15:45'],
+    ];
+    foreach ($expenses as $item) {
+        $catId = $cats[$item[0]] ?? null;
+        $insertTx->execute([
+            $userId, $catId, 'expense', $item[1], $item[2], shift_date($today, -$item[3]), $item[4],
+        ]);
+    }
+
+    $budgets = [
+        'Makan & Minum' => 2000000,
+        'Tagihan & Utilitas' => 1200000,
+        'Transportasi' => 1000000,
+        'Belanja Harian' => 800000,
+    ];
+    $insertBudget = $pdo->prepare(
+        'INSERT OR REPLACE INTO budgets (user_id, category_id, month, amount) VALUES (?, ?, ?, ?)'
+    );
+    foreach ($budgets as $name => $amount) {
+        if (isset($cats[$name])) {
+            $insertBudget->execute([$userId, $cats[$name], $month, $amount]);
+        }
+    }
+}
+
+function demo_ttl_seconds(): int
+{
+    $hours = (int) (getenv('UANGKU_DEMO_TTL_HOURS') ?: 12);
+    $hours = max(1, min(168, $hours));
+    return $hours * 3600;
+}
+
+function demo_max_accounts(): int
+{
+    $max = (int) (getenv('UANGKU_DEMO_MAX') ?: 50);
+    return max(1, min(500, $max));
+}
+
+function is_demo_user(PDO $pdo, int $userId): bool
+{
+    $stmt = $pdo->prepare('SELECT 1 FROM demo_accounts WHERE user_id = ?');
+    $stmt->execute([$userId]);
+    return $stmt->fetchColumn() !== false;
+}
+
+function delete_users(PDO $pdo, array $ids): void
+{
+    $ids = array_values(array_unique(array_filter(
+        array_map('intval', $ids),
+        static fn (int $id): bool => $id > 0
+    )));
+    if ($ids === []) {
+        return;
+    }
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $pdo->prepare("DELETE FROM users WHERE id IN ($placeholders)");
+    $stmt->execute($ids);
+}
+
+function purge_expired_demos(PDO $pdo): void
+{
+    $stmt = $pdo->prepare('SELECT user_id FROM demo_accounts WHERE expires_at <= ?');
+    $stmt->execute([time()]);
+    delete_users($pdo, $stmt->fetchAll(PDO::FETCH_COLUMN));
+}
+
+function trim_demo_accounts(PDO $pdo): void
+{
+    $max = demo_max_accounts();
+    $count = (int) $pdo->query('SELECT COUNT(*) FROM demo_accounts')->fetchColumn();
+    $excess = $count - $max + 1;
+    if ($excess <= 0) {
+        return;
+    }
+    $stmt = $pdo->prepare('SELECT user_id FROM demo_accounts ORDER BY created_at ASC, user_id ASC LIMIT ?');
+    $stmt->bindValue(1, $excess, PDO::PARAM_INT);
+    $stmt->execute();
+    delete_users($pdo, $stmt->fetchAll(PDO::FETCH_COLUMN));
+}
+
+function create_demo_user(PDO $pdo): array
+{
+    $pdo->beginTransaction();
+    try {
+        $insert = $pdo->prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)');
+        $username = '';
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $candidate = 'demo_' . bin2hex(random_bytes(6));
+            try {
+                $insert->execute([$candidate, password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT)]);
+                $username = $candidate;
+                break;
+            } catch (PDOException $e) {
+                if ((string) $e->getCode() !== '23000') {
+                    throw $e;
+                }
+            }
+        }
+        if ($username === '') {
+            throw new RuntimeException('Gagal membuat username demo yang unik.');
+        }
+
+        $userId = (int) $pdo->lastInsertId();
+        seed_sample_data($pdo, $userId);
+
+        $now = time();
+        $stmt = $pdo->prepare(
+            'INSERT INTO demo_accounts (user_id, created_at, expires_at) VALUES (?, ?, ?)'
+        );
+        $stmt->execute([$userId, $now, $now + demo_ttl_seconds()]);
+
+        $pdo->commit();
+        return ['id' => $userId, 'username' => $username, 'isDemo' => true];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+function current_user(): ?array
+{
+    if (empty($_SESSION['uid'])) {
+        return null;
+    }
+
+    $pdo = db();
+    $stmt = $pdo->prepare(
+        'SELECT u.id, u.username, d.expires_at
+           FROM users u
+           LEFT JOIN demo_accounts d ON d.user_id = u.id
+          WHERE u.id = ?'
+    );
+    $stmt->execute([(int) $_SESSION['uid']]);
+    $user = $stmt->fetch();
+
+    if (!$user) {
+        unset($_SESSION['uid']);
+        return null;
+    }
+
+    if ($user['expires_at'] !== null && (int) $user['expires_at'] <= time()) {
+        delete_users($pdo, [(int) $user['id']]);
+        unset($_SESSION['uid']);
+        return null;
+    }
+
+    return [
+        'id' => (int) $user['id'],
+        'username' => $user['username'],
+        'isDemo' => $user['expires_at'] !== null,
+    ];
+}
+
+function require_auth(): array
+{
+    $user = current_user();
+    if (!$user) {
+        respond(['error' => 'Silakan masuk terlebih dahulu.'], 401);
+    }
+    return $user;
+}
+
+function category_progress(PDO $pdo, int $userId, string $month, int $startDay): array
+{
+    $bounds = period_bounds($month, $startDay);
+    $stmt = $pdo->prepare(
+        "SELECT c.id, c.name, c.icon, c.color,
+                COALESCE(SUM(t.amount), 0) AS spent,
+                COALESCE(MAX(b.amount), 0) AS budget
+           FROM categories c
+           LEFT JOIN transactions t
+             ON t.category_id = c.id AND t.user_id = c.user_id
+            AND t.type = 'expense' AND t.date BETWEEN ? AND ?
+           LEFT JOIN budgets b
+             ON b.category_id = c.id AND b.user_id = c.user_id AND b.month = ?
+          WHERE c.user_id = ?
+          GROUP BY c.id
+          ORDER BY c.sort_order ASC, c.id ASC"
+    );
+    $stmt->execute([$bounds['start'], $bounds['end'], $month, $userId]);
+
+    $out = [];
+    foreach ($stmt->fetchAll() as $row) {
+        $spent = (int) $row['spent'];
+        $budget = (int) $row['budget'];
+        $ratio = $budget > 0 ? $spent / $budget : ($spent > 0 ? 1 : 0);
+        $status = $ratio > 1 ? 'over' : ($ratio >= 0.8 ? 'warning' : 'safe');
+        $out[] = [
+            'id' => (int) $row['id'],
+            'name' => $row['name'],
+            'icon' => $row['icon'],
+            'color' => $row['color'],
+            'spent' => $spent,
+            'budget' => $budget,
+            'remaining' => $budget - $spent,
+            'percent' => (int) round($ratio * 100),
+            'status' => $status,
+        ];
+    }
+    return $out;
+}
+
+function budget_totals(array $progress): array
+{
+    $budget = 0;
+    $spent = 0;
+    foreach ($progress as $cat) {
+        $budget += $cat['budget'];
+        $spent += $cat['spent'];
+    }
+    return [
+        'budget' => $budget,
+        'spent' => $spent,
+        'remaining' => $budget - $spent,
+        'percent' => $budget > 0 ? (int) round(($spent / $budget) * 100) : 0,
+    ];
+}
+
+function transaction_row(array $row): array
+{
+    $type = $row['type'];
+    return [
+        'id' => (int) $row['id'],
+        'type' => $type,
+        'amount' => (int) $row['amount'],
+        'note' => $row['note'] ?? '',
+        'date' => $row['date'],
+        'time' => $row['time'] ?? '',
+        'categoryId' => $row['category_id'] === null ? null : (int) $row['category_id'],
+        'categoryName' => $row['category_name'] ?? ($type === 'income' ? 'Pemasukan' : 'Tanpa kategori'),
+        'icon' => $row['icon'] ?? ($type === 'income' ? 'payments' : 'category'),
+        'color' => $row['color'] ?? ($type === 'income' ? 'success' : 'primary'),
+    ];
+}
+
+function fetch_transaction(PDO $pdo, int $userId, int $id): ?array
+{
+    $stmt = $pdo->prepare(
+        'SELECT t.id, t.type, t.amount, t.note, t.date, t.time, t.category_id,
+                c.name AS category_name, c.icon, c.color
+           FROM transactions t
+           LEFT JOIN categories c ON c.id = t.category_id
+          WHERE t.id = ? AND t.user_id = ?'
+    );
+    $stmt->execute([$id, $userId]);
+    $row = $stmt->fetch();
+    return $row ? transaction_row($row) : null;
+}
+
+
+function csv_export_data(PDO $pdo, int $userId): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT t.date, t.time, t.type, t.amount, t.note, c.name AS category_name
+           FROM transactions t
+           LEFT JOIN categories c ON c.id = t.category_id
+          WHERE t.user_id = ?
+          ORDER BY t.date ASC, t.time ASC, t.id ASC'
+    );
+    $stmt->execute([$userId]);
+
+    $fh = fopen('php://temp', 'r+');
+    if ($fh === false) {
+        throw new RuntimeException('Gagal membuat file CSV.');
+    }
+    fputcsv($fh, ['Tanggal', 'Waktu', 'Jenis', 'Kategori', 'Catatan', 'Nominal'], ',', '"', '');
+
+    $count = 0;
+    foreach ($stmt->fetchAll() as $row) {
+        fputcsv($fh, [
+            $row['date'],
+            $row['time'] ?? '',
+            $row['type'] === 'income' ? 'Pemasukan' : 'Pengeluaran',
+            $row['category_name'] ?? '',
+            str_replace(["\r\n", "\r", "\n"], ' ', (string) $row['note']),
+            (string) (int) $row['amount'],
+        ], ',', '"', '');
+        $count++;
+    }
+
+    rewind($fh);
+    $csv = stream_get_contents($fh);
+    fclose($fh);
+    if ($csv === false) {
+        throw new RuntimeException('Gagal membaca file CSV.');
+    }
+
+    return [
+        'csv' => "\xEF\xBB\xBF" . $csv,
+        'count' => $count,
+        'filename' => 'uangku-transaksi-' . date('Ymd-His') . '.csv',
+    ];
+}
+
+function csv_header_key(string $header): string
+{
+    $header = strtolower(trim($header));
+    $header = preg_replace('/^\xEF\xBB\xBF/', '', $header) ?? $header;
+    $aliases = [
+        'tanggal' => 'date',
+        'date' => 'date',
+        'waktu' => 'time',
+        'jam' => 'time',
+        'time' => 'time',
+        'jenis' => 'type',
+        'tipe' => 'type',
+        'type' => 'type',
+        'kategori' => 'category',
+        'category' => 'category',
+        'catatan' => 'note',
+        'keterangan' => 'note',
+        'note' => 'note',
+        'nominal' => 'amount',
+        'jumlah' => 'amount',
+        'amount' => 'amount',
+    ];
+    return $aliases[$header] ?? $header;
+}
+
+function csv_type_value(string $value): ?string
+{
+    $value = strtolower(trim($value));
+    if (in_array($value, ['pemasukan', 'masuk', 'income'], true)) {
+        return 'income';
+    }
+    if (in_array($value, ['pengeluaran', 'keluar', 'expense'], true)) {
+        return 'expense';
+    }
+    return null;
+}
+
+function csv_amount_value(string $value): ?int
+{
+    $value = trim($value);
+    $value = preg_replace('/^rp\.?\s*/i', '', $value) ?? $value;
+    $value = str_replace([' ', '.'], '', $value);
+    if (!preg_match('/^\d+$/', $value)) {
+        return null;
+    }
+    $amount = (int) $value;
+    return ($amount >= 1 && $amount <= 999999999999) ? $amount : null;
+}
+
+function parse_csv_transactions(string $csv): array
+{
+    if (strlen($csv) > 5 * 1024 * 1024) {
+        throw new InvalidArgumentException('Ukuran file CSV maksimal 5 MB.');
+    }
+    $csv = preg_replace('/^\xEF\xBB\xBF/', '', $csv) ?? $csv;
+    if (trim($csv) === '') {
+        throw new InvalidArgumentException('File CSV kosong.');
+    }
+
+    $fh = fopen('php://temp', 'r+');
+    if ($fh === false) {
+        throw new RuntimeException('Gagal membaca file CSV.');
+    }
+    fwrite($fh, $csv);
+    rewind($fh);
+
+    $header = fgetcsv($fh, 0, ',', '"', '');
+    if (!is_array($header)) {
+        fclose($fh);
+        throw new InvalidArgumentException('Header CSV tidak ditemukan.');
+    }
+
+    $index = [];
+    foreach ($header as $position => $name) {
+        $key = csv_header_key((string) $name);
+        if ($key === '') {
+            continue;
+        }
+        if (!in_array($key, ['date', 'time', 'type', 'category', 'note', 'amount'], true)) {
+            fclose($fh);
+            throw new InvalidArgumentException('Kolom CSV tidak dikenal: ' . $name . '.');
+        }
+        if (!isset($index[$key])) {
+            $index[$key] = $position;
+        }
+    }
+    foreach (['date', 'type', 'amount'] as $required) {
+        if (!isset($index[$required])) {
+            fclose($fh);
+            throw new InvalidArgumentException('Kolom wajib tidak ditemukan: ' . $required . '.');
+        }
+    }
+
+    $rows = [];
+    $line = 1;
+    while (($row = fgetcsv($fh, 0, ',', '"', '')) !== false) {
+        $line++;
+        if ($row === [null] || (count($row) === 1 && trim((string) $row[0]) === '')) {
+            continue;
+        }
+
+        $cell = static function (string $key) use ($row, $index): string {
+            if (!isset($index[$key])) {
+                return '';
+            }
+            return trim((string) ($row[$index[$key]] ?? ''));
+        };
+
+        $date = $cell('date');
+        if (!preg_match(DATE_RE, $date)) {
+            fclose($fh);
+            throw new InvalidArgumentException("Baris $line: tanggal harus berformat YYYY-MM-DD.");
+        }
+        [$y, $m, $d] = array_map('intval', explode('-', $date));
+        if (!checkdate($m, $d, $y)) {
+            fclose($fh);
+            throw new InvalidArgumentException("Baris $line: tanggal tidak valid.");
+        }
+
+        $time = normalize_time($cell('time'));
+        if ($time === null) {
+            fclose($fh);
+            throw new InvalidArgumentException("Baris $line: waktu harus berformat HH:MM.");
+        }
+
+        $type = csv_type_value($cell('type'));
+        if ($type === null) {
+            fclose($fh);
+            throw new InvalidArgumentException("Baris $line: jenis harus Pemasukan atau Pengeluaran.");
+        }
+
+        $amount = csv_amount_value($cell('amount'));
+        if ($amount === null) {
+            fclose($fh);
+            throw new InvalidArgumentException("Baris $line: nominal tidak valid.");
+        }
+
+        $category = $cell('category');
+        if (text_length($category) > 40) {
+            fclose($fh);
+            throw new InvalidArgumentException("Baris $line: nama kategori maksimal 40 karakter.");
+        }
+
+        $note = cut(str_replace(["\r\n", "\r", "\n"], ' ', $cell('note')), 200);
+        $rows[] = [
+            'date' => $date,
+            'time' => $time,
+            'type' => $type,
+            'amount' => $amount,
+            'category' => $category,
+            'note' => $note,
+        ];
+
+        if (count($rows) > 50000) {
+            fclose($fh);
+            throw new InvalidArgumentException('Maksimal 50.000 transaksi per impor.');
+        }
+    }
+    fclose($fh);
+
+    if ($rows === []) {
+        throw new InvalidArgumentException('File CSV tidak berisi transaksi.');
+    }
+    return $rows;
+}
+
+function resolve_import_category(PDO $pdo, int $userId, string $name, array &$created): ?int
+{
+    if ($name === '') {
+        return null;
+    }
+    $stmt = $pdo->prepare(
+        'SELECT id FROM categories WHERE user_id = ? AND lower(name) = lower(?) ORDER BY id LIMIT 1'
+    );
+    $stmt->execute([$userId, $name]);
+    $id = $stmt->fetchColumn();
+    if ($id !== false) {
+        return (int) $id;
+    }
+
+    $count = $pdo->prepare('SELECT COUNT(*) FROM categories WHERE user_id = ?');
+    $count->execute([$userId]);
+    $sort = (int) $count->fetchColumn();
+    $insert = $pdo->prepare(
+        'INSERT INTO categories (user_id, name, icon, color, sort_order) VALUES (?, ?, ?, ?, ?)'
+    );
+    $insert->execute([$userId, $name, 'category', 'primary', $sort]);
+    $created[] = $name;
+    return (int) $pdo->lastInsertId();
+}
+
+/* --------------------------------- Router -------------------------------- */
+
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$route = isset($_GET['r']) ? trim((string) $_GET['r'], '/') : '';
+
+try {
+    if ($route === '' || $route === 'health') {
+        respond(['ok' => true, 'service' => 'uangku-php']);
+    }
+
+    if ($route === 'auth/me' && $method === 'GET') {
+        $user = current_user();
+        if (!$user) {
+            respond(['user' => null], 401);
+        }
+        respond(['user' => $user]);
+    }
+
+    if ($route === 'auth/demo' && $method === 'POST') {
+        if (getenv('DISABLE_DEMO') === '1') {
+            respond(['error' => 'Akun demo sedang dinonaktifkan.'], 403);
+        }
+
+        $pdo = db();
+        $current = current_user();
+        if ($current) {
+            if (is_demo_user($pdo, $current['id'])) {
+                respond(['user' => $current]);
+            }
+            respond(['error' => 'Anda sudah masuk. Keluar dulu untuk mencoba akun demo.'], 409);
+        }
+
+        purge_expired_demos($pdo);
+        trim_demo_accounts($pdo);
+        $demo = create_demo_user($pdo);
+
+        session_regenerate_id(true);
+        $_SESSION['uid'] = $demo['id'];
+        respond(['user' => $demo]);
+    }
+
+    if ($route === 'auth/register' && $method === 'POST') {
+        $body = json_body();
+        $username = trim((string) ($body['username'] ?? ''));
+        $password = (string) ($body['password'] ?? '');
+
+        if (!preg_match('/^[a-zA-Z0-9._-]{3,30}$/', $username)) {
+            respond(['error' => 'Username 3–30 karakter, hanya huruf, angka, titik, garis bawah, atau strip.'], 400);
+        }
+        if (strlen($password) < 6) {
+            respond(['error' => 'Kata sandi minimal 6 karakter.'], 400);
+        }
+
+        $pdo = db();
+        $check = $pdo->prepare('SELECT id FROM users WHERE username = ?');
+        $check->execute([$username]);
+        if ($check->fetchColumn() !== false) {
+            respond(['error' => 'Username sudah dipakai. Coba username lain.'], 409);
+        }
+
+        $insert = $pdo->prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)');
+        $insert->execute([$username, password_hash($password, PASSWORD_DEFAULT)]);
+        $userId = (int) $pdo->lastInsertId();
+        create_default_categories($pdo, $userId);
+
+        session_regenerate_id(true);
+        $_SESSION['uid'] = $userId;
+        respond(['user' => ['id' => $userId, 'username' => $username, 'isDemo' => false]], 201);
+    }
+
+    if ($route === 'auth/login' && $method === 'POST') {
+        $body = json_body();
+        $username = trim((string) ($body['username'] ?? ''));
+        $password = (string) ($body['password'] ?? '');
+
+        $pdo = db();
+        $stmt = $pdo->prepare('SELECT id, username, password_hash FROM users WHERE username = ?');
+        $stmt->execute([$username]);
+        $user = $stmt->fetch();
+
+        if (!$user || !password_verify($password, $user['password_hash'])) {
+            respond(['error' => 'Username atau kata sandi salah.'], 401);
+        }
+
+        session_regenerate_id(true);
+        $_SESSION['uid'] = (int) $user['id'];
+        respond(['user' => [
+            'id' => (int) $user['id'],
+            'username' => $user['username'],
+            'isDemo' => false,
+        ]]);
+    }
+
+    if ($route === 'auth/logout' && $method === 'POST') {
+        $current = current_user();
+        if ($current) {
+            $pdo = db();
+            if (is_demo_user($pdo, $current['id'])) {
+                delete_users($pdo, [$current['id']]);
+            }
+        }
+
+        $_SESSION = [];
+        if (ini_get('session.use_cookies')) {
+            $params = session_get_cookie_params();
+            setcookie(session_name(), '', time() - 42000, $params['path'], $params['domain'] ?? '', $isHttps, true);
+        }
+        session_destroy();
+        respond(['ok' => true]);
+    }
+
+    if ($route === 'settings' && $method === 'GET') {
+        $user = require_auth();
+        respond(settings_payload($user['id']));
+    }
+
+    if ($route === 'settings' && $method === 'PUT') {
+        $user = require_auth();
+        $body = json_body();
+        $startDay = valid_fiscal_day($body['fiscalStartDay'] ?? null);
+        if ($startDay === null) {
+            respond(['error' => 'Tanggal mulai periode harus antara 1 dan 31.'], 400);
+        }
+
+        $pdo = db();
+        $stmt = $pdo->prepare(
+            'INSERT INTO user_settings (user_id, fiscal_start_day, updated_at)
+             VALUES (?, ?, datetime(\'now\'))
+             ON CONFLICT (user_id) DO UPDATE SET
+               fiscal_start_day = excluded.fiscal_start_day,
+               updated_at = excluded.updated_at'
+        );
+        $stmt->execute([$user['id'], $startDay]);
+
+        respond(settings_payload($user['id']));
+    }
+
+    if ($route === 'summary' && $method === 'GET') {
+        $user = require_auth();
+        $userId = $user['id'];
+        $startDay = fiscal_start_day($userId);
+        $month = isset($_GET['month']) && is_string($_GET['month']) && preg_match(MONTH_RE, $_GET['month'])
+            ? $_GET['month']
+            : current_period_for_user($userId);
+        $bounds = period_bounds($month, $startDay);
+        $pdo = db();
+
+        $stmt = $pdo->prepare(
+            "SELECT
+               COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS income,
+               COALESCE(SUM(CASE WHEN type = 'expense' THEN amount END), 0) AS expense
+             FROM transactions WHERE user_id = ?"
+        );
+        $stmt->execute([$userId]);
+        $allTime = $stmt->fetch();
+
+        $stmt = $pdo->prepare(
+            "SELECT
+               COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS income,
+               COALESCE(SUM(CASE WHEN type = 'expense' THEN amount END), 0) AS expense
+             FROM transactions WHERE user_id = ? AND date BETWEEN ? AND ?"
+        );
+        $stmt->execute([$userId, $bounds['start'], $bounds['end']]);
+        $monthTotals = $stmt->fetch();
+
+        $today = today_string();
+        $weekStart = shift_date($today, -6);
+        $stmt = $pdo->prepare(
+            "SELECT date, COALESCE(SUM(amount), 0) AS total
+               FROM transactions
+              WHERE user_id = ? AND type = 'expense' AND date BETWEEN ? AND ?
+              GROUP BY date"
+        );
+        $stmt->execute([$userId, $weekStart, $today]);
+        $byDate = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $byDate[$row['date']] = (int) $row['total'];
+        }
+        $week = [];
+        $weekTotal = 0;
+        for ($i = 0; $i < 7; $i++) {
+            $date = shift_date($weekStart, $i);
+            $total = $byDate[$date] ?? 0;
+            $weekTotal += $total;
+            $week[] = [
+                'date' => $date,
+                'label' => DAY_LABELS[(int) date('w', strtotime($date))],
+                'total' => $total,
+            ];
+        }
+
+        $progress = category_progress($pdo, $userId, $month, $startDay);
+        $budgetTotals = budget_totals($progress);
+        $progress = array_values(array_filter($progress, function ($cat) {
+            return $cat['budget'] > 0 || $cat['spent'] > 0;
+        }));
+
+        $stmt = $pdo->prepare(
+            'SELECT t.id, t.type, t.amount, t.note, t.date, t.time, t.category_id,
+                    c.name AS category_name, c.icon, c.color
+               FROM transactions t
+               LEFT JOIN categories c ON c.id = t.category_id
+              WHERE t.user_id = ?
+              ORDER BY t.date DESC, t.id DESC
+              LIMIT 5'
+        );
+        $stmt->execute([$userId]);
+        $recent = array_map('transaction_row', $stmt->fetchAll());
+
+        respond([
+            'month' => $month,
+            'monthLabel' => month_label($month),
+            'periodStart' => $bounds['start'],
+            'periodEnd' => $bounds['end'],
+            'periodRange' => period_range_label($month, $startDay),
+            'fiscalStartDay' => $startDay,
+            'balance' => (int) $allTime['income'] - (int) $allTime['expense'],
+            'monthIncome' => (int) $monthTotals['income'],
+            'monthExpense' => (int) $monthTotals['expense'],
+            'budget' => $budgetTotals,
+            'week' => [
+                'days' => $week,
+                'total' => $weekTotal,
+                'average' => (int) round($weekTotal / 7),
+            ],
+            'categories' => $progress,
+            'recent' => $recent,
+        ]);
+    }
+
+    if ($route === 'transactions/export' && $method === 'GET') {
+        $user = require_auth();
+        respond(csv_export_data(db(), $user['id']));
+    }
+
+    if ($route === 'transactions/import' && $method === 'POST') {
+        $user = require_auth();
+        $body = json_body();
+        $csv = $body['csv'] ?? null;
+        if (!is_string($csv) || trim($csv) === '') {
+            respond(['error' => 'File CSV belum dipilih.'], 400);
+        }
+
+        try {
+            $rows = parse_csv_transactions($csv);
+        } catch (InvalidArgumentException $e) {
+            respond(['error' => $e->getMessage()], 400);
+        }
+
+        $pdo = db();
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('DELETE FROM transactions WHERE user_id = ?');
+            $stmt->execute([$user['id']]);
+
+            $insert = $pdo->prepare(
+                'INSERT INTO transactions (user_id, category_id, type, amount, note, date, time)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)'
+            );
+            $created = [];
+            $categoryCache = [];
+            foreach ($rows as $row) {
+                $categoryId = null;
+                if ($row['type'] === 'expense' && $row['category'] !== '') {
+                    $key = strtolower($row['category']);
+                    if (!array_key_exists($key, $categoryCache)) {
+                        $categoryCache[$key] = resolve_import_category($pdo, $user['id'], $row['category'], $created);
+                    }
+                    $categoryId = $categoryCache[$key];
+                }
+                $insert->execute([
+                    $user['id'],
+                    $categoryId,
+                    $row['type'],
+                    $row['amount'],
+                    $row['note'],
+                    $row['date'],
+                    $row['time'],
+                ]);
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        respond([
+            'ok' => true,
+            'imported' => count($rows),
+            'categoriesCreated' => $created,
+        ]);
+    }
+
+    if ($route === 'transactions' && $method === 'GET') {
+        $user = require_auth();
+        $pdo = db();
+        $where = ['t.user_id = ?'];
+        $params = [$user['id']];
+
+        $q = isset($_GET['q']) && is_string($_GET['q']) ? trim($_GET['q']) : '';
+        if ($q !== '') {
+            $where[] = '(t.note LIKE ? OR c.name LIKE ?)';
+            $like = '%' . cut($q, 60) . '%';
+            $params[] = $like;
+            $params[] = $like;
+        }
+        $startDay = fiscal_start_day($user['id']);
+        $month = isset($_GET['month']) && is_string($_GET['month']) ? $_GET['month'] : '';
+        $bounds = null;
+        if (preg_match(MONTH_RE, $month)) {
+            $bounds = period_bounds($month, $startDay);
+            $where[] = 't.date BETWEEN ? AND ?';
+            $params[] = $bounds['start'];
+            $params[] = $bounds['end'];
+        } else {
+            $month = '';
+        }
+        $categoryId = $_GET['categoryId'] ?? null;
+        if ($categoryId !== null && $categoryId !== '' && $categoryId !== 'semua') {
+            $id = require_int($categoryId, 1, PHP_INT_MAX);
+            if ($id === null) {
+                respond(['error' => 'Kategori tidak valid.'], 400);
+            }
+            $where[] = 't.category_id = ?';
+            $params[] = $id;
+        }
+        $type = $_GET['type'] ?? '';
+        if ($type === 'expense' || $type === 'income') {
+            $where[] = 't.type = ?';
+            $params[] = $type;
+        }
+
+        $sql = 'SELECT t.id, t.type, t.amount, t.note, t.date, t.time, t.category_id,
+                       c.name AS category_name, c.icon, c.color
+                  FROM transactions t
+                  LEFT JOIN categories c ON c.id = t.category_id
+                 WHERE ' . implode(' AND ', $where) . '
+                 ORDER BY t.date DESC, t.id DESC';
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        $rows = array_map('transaction_row', $stmt->fetchAll());
+
+        $income = 0;
+        $expense = 0;
+        foreach ($rows as $row) {
+            if ($row['type'] === 'income') {
+                $income += $row['amount'];
+            } else {
+                $expense += $row['amount'];
+            }
+        }
+
+        respond([
+            'transactions' => $rows,
+            'totals' => ['income' => $income, 'expense' => $expense],
+            'month' => $month ?: null,
+            'monthLabel' => $month ? month_label($month) : null,
+            'periodStart' => $bounds ? $bounds['start'] : null,
+            'periodEnd' => $bounds ? $bounds['end'] : null,
+            'periodRange' => $month ? period_range_label($month, $startDay) : null,
+            'fiscalStartDay' => $startDay,
+        ]);
+    }
+
+    if ($route === 'transactions' && $method === 'POST') {
+        $user = require_auth();
+        $body = json_body();
+        $type = $body['type'] ?? '';
+        if ($type !== 'expense' && $type !== 'income') {
+            respond(['error' => 'Jenis transaksi tidak valid.'], 400);
+        }
+        $amount = require_int($body['amount'] ?? null, 1, 999999999999);
+        if ($amount === null) {
+            respond(['error' => 'Nominal tidak valid.'], 400);
+        }
+        $date = isset($body['date']) && is_string($body['date']) && preg_match(DATE_RE, $body['date'])
+            ? $body['date']
+            : today_string();
+        $time = normalize_time($body['time'] ?? null);
+        if ($time === null) {
+            respond(['error' => 'Waktu transaksi tidak valid.'], 400);
+        }
+        if ($time === '') {
+            $time = date('H:i');
+        }
+        $note = cut(trim((string) ($body['note'] ?? '')), 200);
+
+        $pdo = db();
+        $categoryId = null;
+        if ($type === 'expense') {
+            $categoryId = require_int($body['categoryId'] ?? null, 1, PHP_INT_MAX);
+            if ($categoryId === null) {
+                respond(['error' => 'Pilih kategori pengeluaran.'], 400);
+            }
+            $check = $pdo->prepare('SELECT id FROM categories WHERE id = ? AND user_id = ?');
+            $check->execute([$categoryId, $user['id']]);
+            if ($check->fetchColumn() === false) {
+                respond(['error' => 'Kategori tidak ditemukan.'], 400);
+            }
+        }
+
+        $insert = $pdo->prepare(
+            'INSERT INTO transactions (user_id, category_id, type, amount, note, date, time)
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
+        );
+        $insert->execute([$user['id'], $categoryId, $type, $amount, $note, $date, $time]);
+        $id = (int) $pdo->lastInsertId();
+
+        respond(['transaction' => fetch_transaction($pdo, $user['id'], $id)], 201);
+    }
+
+    if (preg_match('#^transactions/(\d+)$#', $route, $matches) && $method === 'PUT') {
+        $user = require_auth();
+        $id = require_int($matches[1], 1, PHP_INT_MAX);
+        if ($id === null) {
+            respond(['error' => 'ID tidak valid.'], 400);
+        }
+
+        $body = json_body();
+        $type = $body['type'] ?? '';
+        if ($type !== 'expense' && $type !== 'income') {
+            respond(['error' => 'Jenis transaksi tidak valid.'], 400);
+        }
+        $amount = require_int($body['amount'] ?? null, 1, 999999999999);
+        if ($amount === null) {
+            respond(['error' => 'Nominal tidak valid.'], 400);
+        }
+        $date = isset($body['date']) && is_string($body['date']) && preg_match(DATE_RE, $body['date'])
+            ? $body['date']
+            : today_string();
+        $time = normalize_time($body['time'] ?? null);
+        if ($time === null) {
+            respond(['error' => 'Waktu transaksi tidak valid.'], 400);
+        }
+        $note = cut(trim((string) ($body['note'] ?? '')), 200);
+
+        $pdo = db();
+        $existing = $pdo->prepare('SELECT id FROM transactions WHERE id = ? AND user_id = ?');
+        $existing->execute([$id, $user['id']]);
+        if ($existing->fetchColumn() === false) {
+            respond(['error' => 'Transaksi tidak ditemukan.'], 404);
+        }
+
+        $categoryId = null;
+        if ($type === 'expense') {
+            $categoryId = require_int($body['categoryId'] ?? null, 1, PHP_INT_MAX);
+            if ($categoryId === null) {
+                respond(['error' => 'Pilih kategori pengeluaran.'], 400);
+            }
+            $check = $pdo->prepare('SELECT id FROM categories WHERE id = ? AND user_id = ?');
+            $check->execute([$categoryId, $user['id']]);
+            if ($check->fetchColumn() === false) {
+                respond(['error' => 'Kategori tidak ditemukan.'], 400);
+            }
+        }
+
+        $stmt = $pdo->prepare(
+            'UPDATE transactions
+                SET category_id = ?, type = ?, amount = ?, note = ?, date = ?, time = ?
+              WHERE id = ? AND user_id = ?'
+        );
+        $stmt->execute([$categoryId, $type, $amount, $note, $date, $time, $id, $user['id']]);
+
+        respond(['transaction' => fetch_transaction($pdo, $user['id'], $id)]);
+    }
+
+    if (preg_match('#^transactions/(\d+)$#', $route, $matches) && $method === 'DELETE') {
+        $user = require_auth();
+        $id = require_int($matches[1], 1, PHP_INT_MAX);
+        if ($id === null) {
+            respond(['error' => 'ID tidak valid.'], 400);
+        }
+        $stmt = db()->prepare('DELETE FROM transactions WHERE id = ? AND user_id = ?');
+        $stmt->execute([$id, $user['id']]);
+        if ($stmt->rowCount() === 0) {
+            respond(['error' => 'Transaksi tidak ditemukan.'], 404);
+        }
+        respond(['ok' => true]);
+    }
+
+    if ($route === 'categories' && $method === 'GET') {
+        $user = require_auth();
+        $stmt = db()->prepare(
+            'SELECT id, name, icon, color, sort_order FROM categories WHERE user_id = ? ORDER BY sort_order, id'
+        );
+        $stmt->execute([$user['id']]);
+        $categories = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $categories[] = [
+                'id' => (int) $row['id'],
+                'name' => $row['name'],
+                'icon' => $row['icon'],
+                'color' => $row['color'],
+            ];
+        }
+        respond(['categories' => $categories]);
+    }
+
+    if ($route === 'categories' && $method === 'POST') {
+        $user = require_auth();
+        $body = json_body();
+        $name = trim((string) ($body['name'] ?? ''));
+        $icon = trim((string) ($body['icon'] ?? 'category'));
+        $icon = $icon === '' ? 'category' : cut($icon, 40);
+        $color = (string) ($body['color'] ?? 'primary');
+        if (!in_array($color, ['primary', 'secondary', 'success', 'warning'], true)) {
+            $color = 'primary';
+        }
+        if ($name === '' || text_length($name) > 40) {
+            respond(['error' => 'Nama kategori harus 1–40 karakter.'], 400);
+        }
+
+        $pdo = db();
+        $check = $pdo->prepare('SELECT id FROM categories WHERE user_id = ? AND name = ?');
+        $check->execute([$user['id'], $name]);
+        if ($check->fetchColumn() !== false) {
+            respond(['error' => 'Kategori dengan nama itu sudah ada.'], 409);
+        }
+
+        $count = $pdo->prepare('SELECT COUNT(*) FROM categories WHERE user_id = ?');
+        $count->execute([$user['id']]);
+        $sort = (int) $count->fetchColumn();
+
+        $insert = $pdo->prepare(
+            'INSERT INTO categories (user_id, name, icon, color, sort_order) VALUES (?, ?, ?, ?, ?)'
+        );
+        $insert->execute([$user['id'], $name, $icon, $color, $sort]);
+        $id = (int) $pdo->lastInsertId();
+
+        respond(['category' => ['id' => $id, 'name' => $name, 'icon' => $icon, 'color' => $color]], 201);
+    }
+
+    if (preg_match('#^categories/(\d+)$#', $route, $matches) && $method === 'PUT') {
+        $user = require_auth();
+        $id = require_int($matches[1], 1, PHP_INT_MAX);
+        if ($id === null) {
+            respond(['error' => 'ID tidak valid.'], 400);
+        }
+
+        $body = json_body();
+        $name = trim((string) ($body['name'] ?? ''));
+        $icon = trim((string) ($body['icon'] ?? 'category'));
+        $icon = $icon === '' ? 'category' : cut($icon, 40);
+        $color = (string) ($body['color'] ?? 'primary');
+        if (!in_array($color, ['primary', 'secondary', 'success', 'warning'], true)) {
+            $color = 'primary';
+        }
+        if ($name === '' || text_length($name) > 40) {
+            respond(['error' => 'Nama kategori harus 1–40 karakter.'], 400);
+        }
+
+        $pdo = db();
+        $check = $pdo->prepare('SELECT id FROM categories WHERE id = ? AND user_id = ?');
+        $check->execute([$id, $user['id']]);
+        if ($check->fetchColumn() === false) {
+            respond(['error' => 'Kategori tidak ditemukan.'], 404);
+        }
+
+        $dupe = $pdo->prepare('SELECT id FROM categories WHERE user_id = ? AND name = ? AND id <> ?');
+        $dupe->execute([$user['id'], $name, $id]);
+        if ($dupe->fetchColumn() !== false) {
+            respond(['error' => 'Kategori dengan nama itu sudah ada.'], 409);
+        }
+
+        $stmt = $pdo->prepare(
+            'UPDATE categories SET name = ?, icon = ?, color = ? WHERE id = ? AND user_id = ?'
+        );
+        $stmt->execute([$name, $icon, $color, $id, $user['id']]);
+
+        respond(['category' => ['id' => $id, 'name' => $name, 'icon' => $icon, 'color' => $color]]);
+    }
+
+    if (preg_match('#^categories/(\d+)$#', $route, $matches) && $method === 'DELETE') {
+        $user = require_auth();
+        $id = require_int($matches[1], 1, PHP_INT_MAX);
+        if ($id === null) {
+            respond(['error' => 'ID tidak valid.'], 400);
+        }
+
+        $pdo = db();
+        $pdo->beginTransaction();
+        $stmt = $pdo->prepare('DELETE FROM categories WHERE id = ? AND user_id = ?');
+        $stmt->execute([$id, $user['id']]);
+        if ($stmt->rowCount() === 0) {
+            $pdo->rollBack();
+            respond(['error' => 'Kategori tidak ditemukan.'], 404);
+        }
+        $pdo->commit();
+
+        respond(['ok' => true]);
+    }
+
+    if ($route === 'stats/monthly' && $method === 'GET') {
+        $user = require_auth();
+        $userId = $user['id'];
+        $startDay = fiscal_start_day($userId);
+        $month = isset($_GET['month']) && is_string($_GET['month']) && preg_match(MONTH_RE, $_GET['month'])
+            ? $_GET['month']
+            : current_period_for_user($userId);
+        $count = isset($_GET['months']) ? (int) $_GET['months'] : 6;
+        $count = max(1, min(24, $count));
+
+        $cursor = DateTimeImmutable::createFromFormat('!Y-m', $month);
+        if (!$cursor) {
+            respond(['error' => 'Periode tidak valid.'], 400);
+        }
+        $periods = [];
+        for ($i = $count - 1; $i >= 0; $i--) {
+            $key = $cursor->modify("-$i months")->format('Y-m');
+            $periods[$key] = [
+                'month' => $key,
+                'label' => month_label($key),
+                'shortLabel' => MONTH_SHORT[(int) substr($key, 5, 2) - 1],
+                'income' => 0,
+                'expense' => 0,
+                'net' => 0,
+            ];
+        }
+
+        $firstKey = array_key_first($periods);
+        $lastKey = array_key_last($periods);
+        $firstBounds = period_bounds($firstKey, $startDay);
+        $lastBounds = period_bounds($lastKey, $startDay);
+
+        $pdo = db();
+        $stmt = $pdo->prepare(
+            'SELECT type, amount, date FROM transactions
+              WHERE user_id = ? AND date BETWEEN ? AND ?'
+        );
+        $stmt->execute([$userId, $firstBounds['start'], $lastBounds['end']]);
+        foreach ($stmt->fetchAll() as $row) {
+            $key = period_key_for_date($row['date'], $startDay);
+            if (!isset($periods[$key])) {
+                continue;
+            }
+            if ($row['type'] === 'income') {
+                $periods[$key]['income'] += (int) $row['amount'];
+            } else {
+                $periods[$key]['expense'] += (int) $row['amount'];
+            }
+        }
+        foreach ($periods as $key => $row) {
+            $periods[$key]['net'] = $row['income'] - $row['expense'];
+        }
+
+        $totalIncome = 0;
+        $totalExpense = 0;
+        foreach ($periods as $row) {
+            $totalIncome += $row['income'];
+            $totalExpense += $row['expense'];
+        }
+
+        $progress = category_progress($pdo, $userId, $month, $startDay);
+        $categories = array_values(array_filter($progress, static fn (array $cat): bool => $cat['spent'] > 0));
+
+        $bounds = period_bounds($month, $startDay);
+        respond([
+            'month' => $month,
+            'monthLabel' => month_label($month),
+            'periodRange' => period_range_label($month, $startDay),
+            'periodStart' => $bounds['start'],
+            'periodEnd' => $bounds['end'],
+            'fiscalStartDay' => $startDay,
+            'months' => array_values($periods),
+            'totals' => [
+                'income' => $totalIncome,
+                'expense' => $totalExpense,
+                'net' => $totalIncome - $totalExpense,
+                'averageExpense' => (int) round($totalExpense / $count),
+            ],
+            'categories' => $categories,
+        ]);
+    }
+
+    if ($route === 'budgets' && $method === 'GET') {
+        $user = require_auth();
+        $startDay = fiscal_start_day($user['id']);
+        $month = isset($_GET['month']) && is_string($_GET['month']) && preg_match(MONTH_RE, $_GET['month'])
+            ? $_GET['month']
+            : current_period_for_user($user['id']);
+        $progress = category_progress(db(), $user['id'], $month, $startDay);
+        respond([
+            'month' => $month,
+            'monthLabel' => month_label($month),
+            'periodRange' => period_range_label($month, $startDay),
+            'fiscalStartDay' => $startDay,
+            'categories' => $progress,
+            'totals' => budget_totals($progress),
+        ]);
+    }
+
+    if ($route === 'budgets' && $method === 'PUT') {
+        $user = require_auth();
+        $body = json_body();
+        $startDay = fiscal_start_day($user['id']);
+        $month = isset($body['month']) && is_string($body['month']) && preg_match(MONTH_RE, $body['month'])
+            ? $body['month']
+            : current_period_for_user($user['id']);
+        $categoryId = require_int($body['categoryId'] ?? null, 1, PHP_INT_MAX);
+        $amount = require_int($body['amount'] ?? null, 0, 999999999999);
+        if ($categoryId === null) {
+            respond(['error' => 'Kategori tidak valid.'], 400);
+        }
+        if ($amount === null) {
+            respond(['error' => 'Nominal anggaran tidak valid.'], 400);
+        }
+
+        $pdo = db();
+        $check = $pdo->prepare('SELECT id FROM categories WHERE id = ? AND user_id = ?');
+        $check->execute([$categoryId, $user['id']]);
+        if ($check->fetchColumn() === false) {
+            respond(['error' => 'Kategori tidak ditemukan.'], 404);
+        }
+
+        if ($amount === 0) {
+            $stmt = $pdo->prepare('DELETE FROM budgets WHERE user_id = ? AND category_id = ? AND month = ?');
+            $stmt->execute([$user['id'], $categoryId, $month]);
+        } else {
+            $stmt = $pdo->prepare(
+                'INSERT INTO budgets (user_id, category_id, month, amount) VALUES (?, ?, ?, ?)
+                 ON CONFLICT (user_id, category_id, month) DO UPDATE SET amount = excluded.amount'
+            );
+            $stmt->execute([$user['id'], $categoryId, $month, $amount]);
+        }
+
+        $progress = category_progress($pdo, $user['id'], $month, $startDay);
+        respond([
+            'month' => $month,
+            'monthLabel' => month_label($month),
+            'periodRange' => period_range_label($month, $startDay),
+            'fiscalStartDay' => $startDay,
+            'categories' => $progress,
+            'totals' => budget_totals($progress),
+        ]);
+    }
+
+    respond(['error' => 'Endpoint tidak ditemukan.'], 404);
+} catch (Throwable $e) {
+    error_log('UangKu API error: ' . $e->getMessage());
+    respond(['error' => 'Terjadi kesalahan pada server.'], 500);
+}

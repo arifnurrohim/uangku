@@ -1,0 +1,18 @@
+# Runtime data
+data/*.db
+data/*.db-*
+data/sessions/
+
+# Deploy/build artifacts
+*.zip
+*.log
+
+# Secrets
+.env
+.env.*
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
