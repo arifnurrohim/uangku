@@ -337,6 +337,17 @@ function migrate(PDO $pdo): void
             fiscal_start_day INTEGER NOT NULL DEFAULT 1,
             updated_at       TEXT NOT NULL DEFAULT (datetime(\'now\'))
         )',
+        'CREATE TABLE IF NOT EXISTS api_tokens (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            name         TEXT NOT NULL DEFAULT \'android\',
+            token_hash   TEXT NOT NULL UNIQUE,
+            created_at   TEXT NOT NULL DEFAULT (datetime(\'now\')),
+            last_used_at TEXT,
+            expires_at   INTEGER NOT NULL
+        )',
+        'CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens (user_id)',
+        'CREATE INDEX IF NOT EXISTS idx_api_tokens_expires ON api_tokens (expires_at)',
     ];
     foreach ($statements as $sql) {
         $pdo->exec($sql);
@@ -510,8 +521,70 @@ function create_demo_user(PDO $pdo): array
     }
 }
 
+function authorization_bearer_token(): ?string
+{
+    $header = $_SERVER['HTTP_AUTHORIZATION']
+        ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
+        ?? '';
+
+    if ($header === '' && function_exists('getallheaders')) {
+        foreach (getallheaders() as $name => $value) {
+            if (strcasecmp((string) $name, 'Authorization') === 0) {
+                $header = (string) $value;
+                break;
+            }
+        }
+    }
+
+    if (preg_match('/^\s*Bearer\s+(\S{20,200})\s*$/i', $header, $matches)) {
+        return $matches[1];
+    }
+    return null;
+}
+
+function token_hash(string $token): string
+{
+    return hash('sha256', $token);
+}
+
+function user_from_token(PDO $pdo, string $token): ?array
+{
+    $stmt = $pdo->prepare(
+        'SELECT u.id, u.username, t.id AS token_id, t.expires_at
+           FROM api_tokens t
+           JOIN users u ON u.id = t.user_id
+          WHERE t.token_hash = ?'
+    );
+    $stmt->execute([token_hash($token)]);
+    $row = $stmt->fetch();
+
+    if (!$row) {
+        return null;
+    }
+
+    if ((int) $row['expires_at'] <= time()) {
+        $revoke = $pdo->prepare('DELETE FROM api_tokens WHERE id = ?');
+        $revoke->execute([(int) $row['token_id']]);
+        return null;
+    }
+
+    $touch = $pdo->prepare('UPDATE api_tokens SET last_used_at = datetime(\'now\') WHERE id = ?');
+    $touch->execute([(int) $row['token_id']]);
+
+    return [
+        'id' => (int) $row['id'],
+        'username' => $row['username'],
+        'isDemo' => false,
+    ];
+}
+
 function current_user(): ?array
 {
+    $bearer = authorization_bearer_token();
+    if ($bearer !== null) {
+        return user_from_token(db(), $bearer);
+    }
+
     if (empty($_SESSION['uid'])) {
         return null;
     }
@@ -917,6 +990,66 @@ try {
         respond(['user' => $demo]);
     }
 
+    if ($route === 'auth/token' && $method === 'POST') {
+        $body = json_body();
+        $username = trim((string) ($body['username'] ?? ''));
+        $password = (string) ($body['password'] ?? '');
+
+        $pdo = db();
+        $stmt = $pdo->prepare('SELECT id, username, password_hash FROM users WHERE username = ?');
+        $stmt->execute([$username]);
+        $user = $stmt->fetch();
+
+        if (!$user || !password_verify($password, $user['password_hash'])) {
+            respond(['error' => 'Username atau kata sandi salah.'], 401);
+        }
+
+        $demo = $pdo->prepare('SELECT 1 FROM demo_accounts WHERE user_id = ?');
+        $demo->execute([(int) $user['id']]);
+        if ($demo->fetchColumn() !== false) {
+            respond(['error' => 'Akun demo tidak dapat digunakan untuk aplikasi.'], 403);
+        }
+
+        $deviceName = cut(trim((string) ($body['deviceName'] ?? 'android')), 60);
+        if ($deviceName === '') {
+            $deviceName = 'android';
+        }
+
+        $ttlDays = (int) (getenv('UANGKU_TOKEN_TTL_DAYS') ?: 180);
+        $ttlDays = max(1, min(3650, $ttlDays));
+        $expiresAt = time() + (60 * 60 * 24 * $ttlDays);
+
+        $pdo->prepare('DELETE FROM api_tokens WHERE user_id = ? AND expires_at <= ?')
+            ->execute([(int) $user['id'], time()]);
+        $count = $pdo->prepare('SELECT COUNT(*) FROM api_tokens WHERE user_id = ?');
+        $count->execute([(int) $user['id']]);
+        if ((int) $count->fetchColumn() >= 20) {
+            $pdo->prepare(
+                'DELETE FROM api_tokens WHERE id IN (
+                    SELECT id FROM api_tokens WHERE user_id = ? ORDER BY id ASC LIMIT 1
+                 )'
+            )->execute([(int) $user['id']]);
+        }
+
+        $token = bin2hex(random_bytes(32));
+        $insert = $pdo->prepare(
+            'INSERT INTO api_tokens (user_id, name, token_hash, expires_at)
+             VALUES (?, ?, ?, ?)'
+        );
+        $insert->execute([(int) $user['id'], $deviceName, token_hash($token), $expiresAt]);
+
+        respond([
+            'token' => $token,
+            'expiresAt' => date('c', $expiresAt),
+            'user' => [
+                'id' => (int) $user['id'],
+                'username' => $user['username'],
+                'isDemo' => false,
+            ],
+            'settings' => settings_payload((int) $user['id']),
+        ]);
+    }
+
     if ($route === 'auth/register' && $method === 'POST') {
         $body = json_body();
         $username = trim((string) ($body['username'] ?? ''));
@@ -970,6 +1103,13 @@ try {
     }
 
     if ($route === 'auth/logout' && $method === 'POST') {
+        $bearer = authorization_bearer_token();
+        if ($bearer !== null) {
+            $pdo = db();
+            $pdo->prepare('DELETE FROM api_tokens WHERE token_hash = ?')->execute([token_hash($bearer)]);
+            respond(['ok' => true]);
+        }
+
         $current = current_user();
         if ($current) {
             $pdo = db();
@@ -1011,6 +1151,60 @@ try {
         $stmt->execute([$user['id'], $startDay]);
 
         respond(settings_payload($user['id']));
+    }
+
+    if ($route === 'sync' && $method === 'GET') {
+        $user = require_auth();
+        $pdo = db();
+        $userId = (int) $user['id'];
+
+        $catStmt = $pdo->prepare(
+            'SELECT id, name, icon, color, sort_order
+               FROM categories
+              WHERE user_id = ?
+              ORDER BY sort_order, id'
+        );
+        $catStmt->execute([$userId]);
+        $categories = array_map(static fn (array $row): array => [
+            'id' => (int) $row['id'],
+            'name' => $row['name'],
+            'icon' => $row['icon'],
+            'color' => $row['color'],
+            'sortOrder' => (int) $row['sort_order'],
+        ], $catStmt->fetchAll());
+
+        $txStmt = $pdo->prepare(
+            'SELECT t.id, t.type, t.amount, t.note, t.date, t.time, t.category_id,
+                    c.name AS category_name, c.icon, c.color
+               FROM transactions t
+               LEFT JOIN categories c ON c.id = t.category_id
+              WHERE t.user_id = ?
+              ORDER BY t.date ASC, t.id ASC'
+        );
+        $txStmt->execute([$userId]);
+        $transactions = array_map('transaction_row', $txStmt->fetchAll());
+
+        $budgetStmt = $pdo->prepare(
+            'SELECT id, category_id, month, amount
+               FROM budgets
+              WHERE user_id = ?
+              ORDER BY month, category_id'
+        );
+        $budgetStmt->execute([$userId]);
+        $budgets = array_map(static fn (array $row): array => [
+            'id' => (int) $row['id'],
+            'categoryId' => (int) $row['category_id'],
+            'month' => $row['month'],
+            'amount' => (int) $row['amount'],
+        ], $budgetStmt->fetchAll());
+
+        respond([
+            'serverTime' => date('c'),
+            'settings' => settings_payload($userId),
+            'categories' => $categories,
+            'transactions' => $transactions,
+            'budgets' => $budgets,
+        ]);
     }
 
     if ($route === 'summary' && $method === 'GET') {

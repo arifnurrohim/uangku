@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 // Jalankan dari SSH di Synology:
-//   sudo php /volume1/web/uangku/bin/remove-demo.php
+//   sudo php /volume1/web/uangku-web/bin/remove-demo.php
 // Menghapus SEMUA akun demo sementara (per-browser) dan akun demo lama "demo".
 // Akun demo tidak akan dibuat ulang otomatis; demo baru hanya dibuat saat
 // pengunjung menekan tombol "Coba akun demo".

@@ -40,7 +40,7 @@ HTML + Tailwind + JavaScript murni yang sudah dikompilasi.
 ## Struktur folder (jangan diubah)
 
 ```
-uangku/
+uangku-web/
 ├─ public/              <- document root web (satu-satunya folder yang diakses publik)
 │  ├─ index.html
 │  ├─ login.html
@@ -65,8 +65,8 @@ uangku/
 
 1. Buka **File Station**.
 2. Masuk ke shared folder `web` (biasanya `/volume1/web`).
-3. Ekstrak `uangku-webstation-deploy.zip`. Paket selalu menghasilkan folder
-   `uangku/`, sehingga menjadi `/volume1/web/uangku`.
+3. Ekstrak `uangku-web-deploy.zip`. Paket selalu menghasilkan folder
+   `uangku-web/`, sehingga menjadi `/volume1/web/uangku-web`.
    - Jangan memisahkan isi `public/` dari `data/`.
 
 ## 2. Izin tulis folder data
@@ -84,8 +84,8 @@ Folder `data/` harus bisa ditulis oleh user web server (biasanya `http`, kadang
 **Cara B — SSH (lebih pasti)**
 
 ```sh
-sudo chown -R http:http /volume1/web/uangku/data
-sudo chmod -R 775 /volume1/web/uangku/data
+sudo chown -R http:http /volume1/web/uangku-web/data
+sudo chmod -R 775 /volume1/web/uangku-web/data
 ```
 
 Jika user `http` tidak ada, ganti dengan `nobody`.
@@ -107,7 +107,7 @@ Jika user `http` tidak ada, ganti dengan `nobody`.
 2. Pilih **Native script language website**.
 3. Isi:
    - **Name**: `uangku`
-   - **Document root**: `/volume1/web/uangku/public`
+   - **Document root**: `/volume1/web/uangku-web/public`
    - **HTTP backend server**: `Apache 2.4` (disarankan; `.htaccess` ikut aktif)
      atau `Nginx` (tetap jalan, `.htaccess` diabaikan).
    - **PHP**: pilih profil dari langkah 3.
@@ -181,7 +181,7 @@ memakai `js/api.js` lama. Pastikan file baru sudah ter-upload, lalu purge cache.
 
 ```sh
 mkdir -p /volume1/backup
-sudo sqlite3 /volume1/web/uangku/data/uangku.db \
+sudo sqlite3 /volume1/web/uangku-web/data/uangku.db \
   ".backup '/volume1/backup/uangku-$(date +%Y%m%d-%H%M).db'"
 ```
 
@@ -198,7 +198,7 @@ Akun demo per-browser memang dirancang untuk publik dan akan kedaluwarsa sendiri
 Jika ingin membersihkan semuanya sekarang (termasuk akun lama `demo`):
 
 ```sh
-sudo php /volume1/web/uangku/bin/remove-demo.php
+sudo php /volume1/web/uangku-web/bin/remove-demo.php
 ```
 
 Script menghapus semua user yang terdaftar di `demo_accounts` plus username `demo`.
@@ -208,7 +208,7 @@ pengguna permanen tidak tersentuh. Demo baru hanya dibuat saat tombol demo ditek
 Alternatif via sqlite3:
 
 ```sh
-sudo sqlite3 /volume1/web/uangku/data/uangku.db \
+sudo sqlite3 /volume1/web/uangku-web/data/uangku.db \
   "PRAGMA foreign_keys=ON;
    DELETE FROM users WHERE id IN (SELECT user_id FROM demo_accounts);
    DELETE FROM users WHERE username='demo';"
@@ -239,6 +239,34 @@ kategori, serta ekspor/impor CSV dari UI. Endpoint tambahan:
 
 Impor CSV memakai `POST ?r=transactions/import` dengan body JSON `{ "csv": "..." }`.
 
+## API aplikasi Android (token)
+
+Aplikasi mobile memakai Bearer token, bukan cookie session. Ambil token:
+
+```http
+POST ?r=auth/token
+Content-Type: application/json
+
+{"username":"nama","password":"rahasia","deviceName":"Android"}
+```
+
+Simpan `token` dari respons, lalu kirim pada setiap request mobile:
+
+```http
+Authorization: Bearer <token>
+```
+
+Endpoint mobile:
+
+```
+GET  ?r=sync                 snapshot settings, kategori, transaksi, anggaran
+POST ?r=auth/logout          revoke token aktif
+```
+
+Akun demo tidak dapat memakai `auth/token`. Token kedaluwarsa default 180 hari
+dan dapat diatur lewat environment `UANGKU_TOKEN_TTL_DAYS` (1–3650).
+Pastikan `public/.htaccess` tetap meneruskan header `Authorization`.
+
 ## Troubleshooting
 
 | Gejala | Penyebab & solusi |
@@ -258,7 +286,7 @@ Impor CSV memakai `POST ?r=transactions/import` dengan body JSON `{ "csv": "..."
 
 ## Pengembangan lokal (opsional)
 
-Dari folder `uangku`:
+Dari folder `uangku-web`:
 
 ```sh
 php -S 127.0.0.1:8080 -t public router.php
