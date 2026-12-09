@@ -232,6 +232,119 @@
     return false;
   }
 
+  function featureEnabled(name) {
+    const settings = state.settings || {};
+    if (name === 'budget') return settings.budgetEnabled !== false;
+    if (name === 'vehicle') return Boolean(settings.vehicleEnabled);
+    return true;
+  }
+
+  function applyFeatureVisibility() {
+    document.querySelectorAll('[data-feature="budget"]').forEach((el) => {
+      el.classList.toggle('hidden', !featureEnabled('budget'));
+    });
+    document.querySelectorAll('[data-feature="vehicle"]').forEach((el) => {
+      el.classList.toggle('hidden', !featureEnabled('vehicle'));
+    });
+  }
+
+  function numText(value, digits) {
+    return Number(value || 0).toLocaleString('id-ID', {
+      minimumFractionDigits: digits || 0,
+      maximumFractionDigits: digits || 0,
+    });
+  }
+
+  function vehicleKindLabel(kind) {
+    if (kind === 'motorcycle') return 'Motor';
+    if (kind === 'other') return 'Lainnya';
+    return 'Mobil';
+  }
+
+  function vehicleFuelLabel(fuel) {
+    if (fuel === 'diesel') return 'Diesel';
+    if (fuel === 'electric') return 'Listrik';
+    if (fuel === 'hybrid') return 'Hybrid';
+    if (fuel === 'other') return 'Lainnya';
+    return 'Bensin';
+  }
+
+  function vehicleExpenseLabel(type) {
+    const labels = {
+      fuel: 'Bahan bakar',
+      service: 'Servis',
+      oil: 'Ganti oli',
+      insurance: 'Asuransi',
+      tax: 'Pajak',
+      purchase: 'Pembelian',
+      accessories: 'Aksesori',
+      other: 'Lainnya',
+    };
+    return labels[type] || labels.other;
+  }
+
+  function vehicleExpenseIcon(type) {
+    const icons = {
+      fuel: 'local_gas_station',
+      service: 'build',
+      oil: 'oil_barrel',
+      insurance: 'verified_user',
+      tax: 'receipt_long',
+      purchase: 'directions_car',
+      accessories: 'handyman',
+      other: 'more_horiz',
+    };
+    return icons[type] || icons.other;
+  }
+
+  function transactionTitle(t) {
+    if (t.note) return t.note;
+    if (t.vehicleId) return vehicleExpenseLabel(t.vehicleExpenseType);
+    return t.categoryName;
+  }
+
+  function transactionSubtitle(t) {
+    if (t.vehicleId) {
+      return t.vehicleName
+        ? `${vehicleExpenseLabel(t.vehicleExpenseType)} · ${t.vehicleName}`
+        : vehicleExpenseLabel(t.vehicleExpenseType);
+    }
+    return t.categoryName;
+  }
+
+  function transactionIcon(t) {
+    return t.vehicleId ? vehicleExpenseIcon(t.vehicleExpenseType) : t.icon;
+  }
+
+  function transactionTone(t) {
+    if (t.type === 'income') return 'success';
+    return t.vehicleId ? 'primary' : t.color;
+  }
+
+  function statusTone(status) {
+    if (status === 'over' || status === 'critical') {
+      return 'bg-light-error-container text-light-on-error-container';
+    }
+    if (status === 'warning') return 'bg-warning-container text-on-warning-container';
+    return 'bg-success-container text-on-success-container';
+  }
+
+  function dueText(info) {
+    if (!info) return 'Belum diatur';
+    const date = info.date || info.nextDate;
+    const days = Number(info.daysRemaining != null ? info.daysRemaining : info.days);
+    if (!date) {
+      const km = Number(info.remainingKm);
+      if (!Number.isFinite(km)) return 'Belum diatur';
+      if (km <= 0) return `Lewat ${numText(Math.abs(km))} km`;
+      return `${numText(km)} km lagi`;
+    }
+    if (!Number.isFinite(days)) return date;
+    if (days < 0) return `Lewat ${Math.abs(days)} hari`;
+    if (days === 0) return 'Jatuh tempo hari ini';
+    return `${days} hari lagi`;
+  }
+
   function loadingView() {
     return `
       <div class="animate-pulse flex flex-col gap-gutter-lg" aria-hidden="true">
@@ -384,20 +497,19 @@
           .join('')
       : `<p class="font-body text-body-md text-light-on-surface-variant">Belum ada aktivitas atau anggaran bulan ini.</p>`;
 
+    const budgetEnabled = featureEnabled('budget');
     const recent = data.recent.length
       ? data.recent
           .map((t) => {
-            const title = t.note || t.categoryName;
-            const tone = t.type === 'income' ? 'success' : t.color;
             return `
               <li class="flex items-center justify-between gap-4 p-4">
                 <div class="flex items-center gap-3 min-w-0">
-                  <div class="w-10 h-10 rounded-full ${iconTone(tone)} flex items-center justify-center shrink-0">
-                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">${esc(t.icon)}</span>
+                  <div class="w-10 h-10 rounded-full ${iconTone(transactionTone(t))} flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">${esc(transactionIcon(t))}</span>
                   </div>
                   <div class="flex flex-col min-w-0">
-                    <span class="font-title text-title-md text-light-on-surface truncate">${esc(title)}</span>
-                    <span class="font-body text-label-md text-light-on-surface-variant truncate">${esc(t.categoryName)} · ${esc(dateLabel(t.date))}${t.time ? ` · ${esc(t.time)}` : ''}</span>
+                    <span class="font-title text-title-md text-light-on-surface truncate">${esc(transactionTitle(t))}</span>
+                    <span class="font-body text-label-md text-light-on-surface-variant truncate">${esc(transactionSubtitle(t))} · ${esc(dateLabel(t.date))}${t.time ? ` · ${esc(t.time)}` : ''}</span>
                   </div>
                 </div>
                 <span class="font-mono text-mono-md tabular-nums ${t.type === 'income' ? 'text-success' : 'text-light-on-surface'} shrink-0">${signedRupiah(t.amount, t.type)}</span>
@@ -433,7 +545,9 @@
       </section>
 
       <section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-stretch">
-        <article class="lg:col-span-7 h-full bg-light-surface-container-lowest rounded-xl p-6 border border-light-outline-variant/50 flex flex-col justify-between gap-6">
+        <article class="h-full bg-light-surface-container-lowest rounded-xl p-6 border border-light-outline-variant/50 flex flex-col justify-between gap-6 ${
+          budgetEnabled ? 'lg:col-span-7' : 'lg:col-span-12'
+        }">
           <header class="flex items-start justify-between gap-2">
             <div>
               <h2 class="font-title text-title-lg text-light-on-surface">Arus keluar 7 hari terakhir</h2>
@@ -444,13 +558,17 @@
           <div class="grid grid-cols-7 gap-2 sm:gap-4 items-end h-44 pt-4">${bars}</div>
         </article>
 
-        <article class="lg:col-span-5 h-full bg-light-surface-container-lowest rounded-xl p-6 border border-light-outline-variant/50 flex flex-col gap-5">
+        ${
+          budgetEnabled
+            ? `<article class="lg:col-span-5 h-full bg-light-surface-container-lowest rounded-xl p-6 border border-light-outline-variant/50 flex flex-col gap-5">
           <header class="flex items-center justify-between">
             <h2 class="font-title text-title-lg text-light-on-surface">Anggaran kategori</h2>
             <a href="#/anggaran" class="font-label text-label-md text-light-primary hover:underline">Kelola</a>
           </header>
           <div class="flex flex-col gap-4">${budgetRows}</div>
-        </article>
+        </article>`
+            : ''
+        }
       </section>
 
       <section class="flex flex-col gap-3">
@@ -504,26 +622,24 @@
   function txRowsHTML(transactions) {
     return transactions
       .map((t) => {
-        const title = t.note || t.categoryName;
-        const tone = t.type === 'income' ? 'success' : t.color;
         return `
           <li class="grid grid-cols-12 items-center gap-3 px-4 sm:px-6 py-3.5 sm:py-4">
             <div class="col-span-7 sm:col-span-4 flex items-center gap-3 min-w-0">
-              <div class="w-10 h-10 rounded-full ${iconTone(tone)} flex items-center justify-center shrink-0">
-                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">${esc(t.icon)}</span>
+              <div class="w-10 h-10 rounded-full ${iconTone(transactionTone(t))} flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">${esc(transactionIcon(t))}</span>
               </div>
               <div class="flex flex-col min-w-0">
-                <span class="font-title text-title-md text-light-on-surface truncate">${esc(title)}</span>
-                <span class="sm:hidden font-body text-label-md text-light-on-surface-variant truncate">${esc(t.categoryName)} · ${esc(dateLabel(t.date))}${t.time ? ` · ${esc(t.time)}` : ''}</span>
+                <span class="font-title text-title-md text-light-on-surface truncate">${esc(transactionTitle(t))}</span>
+                <span class="sm:hidden font-body text-label-md text-light-on-surface-variant truncate">${esc(transactionSubtitle(t))} · ${esc(dateLabel(t.date))}${t.time ? ` · ${esc(t.time)}` : ''}</span>
               </div>
             </div>
-            <span class="hidden sm:block col-span-3 font-body text-body-md text-light-on-surface-variant truncate">${esc(t.categoryName)}</span>
+            <span class="hidden sm:block col-span-3 font-body text-body-md text-light-on-surface-variant truncate">${esc(transactionSubtitle(t))}</span>
             <span class="hidden sm:block col-span-2 font-body text-body-md text-light-on-surface-variant">${esc(dateLabel(t.date))}${t.time ? ` · ${esc(t.time)}` : ''}</span>
             <span class="col-span-2 sm:col-span-1 text-right font-mono text-mono-sm sm:text-mono-md tabular-nums ${t.type === 'income' ? 'text-success' : 'text-light-on-surface'}">${signedRupiah(t.amount, t.type)}</span>
             <div class="col-span-3 sm:col-span-2 flex justify-end gap-1">
-              <button type="button" data-edit="${t.id}" title="Edit transaksi" class="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary transition-colors">
+              ${t.vehicleId ? '' : `<button type="button" data-edit="${t.id}" title="Edit transaksi" class="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary transition-colors">
                 <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
-              </button>
+              </button>`}
               <button type="button" data-delete="${t.id}" title="Hapus transaksi" class="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-error-container hover:text-light-on-error-container transition-colors">
                 <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
               </button>
@@ -1153,7 +1269,7 @@
               </button>`
           )
           .join('')
-      : `<p class="font-body text-body-md text-light-on-surface-variant">Belum ada kategori. Tambahkan kategori di halaman anggaran.</p>`;
+      : `<p class="font-body text-body-md text-light-on-surface-variant">Belum ada kategori. Tambahkan kategori di halaman pengaturan.</p>`;
 
     return `
       <div class="max-w-2xl mx-auto w-full flex flex-col gap-gutter-lg">
@@ -1346,6 +1462,24 @@
       </button>`;
   }
 
+  function featureToggleHTML(key, label, description, icon, enabled) {
+    return `
+      <div class="flex items-start justify-between gap-3 rounded-md bg-light-surface-container-low px-4 py-3">
+        <div class="flex items-start gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-full bg-light-surface-container-lowest text-light-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">${icon}</span>
+          </div>
+          <div class="min-w-0">
+            <p class="font-title text-title-md text-light-on-surface">${label}</p>
+            <p class="font-body text-label-md text-light-on-surface-variant">${description}</p>
+          </div>
+        </div>
+        <button type="button" data-setting-feature="${key}" aria-pressed="${enabled}" class="shrink-0 px-3 py-1.5 rounded-full font-label text-label-md transition-colors ${
+          enabled ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-container-lowest text-light-on-surface-variant'
+        }">${enabled ? 'Aktif' : 'Nonaktif'}</button>
+      </div>`;
+  }
+
   function settingsHTML(settings, categories) {
     const startDay = Number(settings.fiscalStartDay) || 1;
     const period = periodKeyForDate(todayStr(), startDay);
@@ -1408,6 +1542,29 @@
                 </button>
               </div>
             </form>
+          </article>
+
+          <article class="bg-light-surface-container-lowest rounded-xl p-6 border border-light-outline-variant/50 flex flex-col gap-4">
+            <header>
+              <h2 class="font-title text-title-lg text-light-on-surface">Fitur</h2>
+              <p class="font-body text-body-md text-light-on-surface-variant">Aktifkan atau sembunyikan modul sesuai kebutuhanmu.</p>
+            </header>
+            <div class="flex flex-col gap-3">
+              ${featureToggleHTML(
+                'budget',
+                'Anggaran kategori',
+                'Menu anggaran, grafik kategori, dan pengingat batas belanja.',
+                'pie_chart',
+                settings.budgetEnabled !== false
+              )}
+              ${featureToggleHTML(
+                'vehicle',
+                'Kendaraan',
+                'Catat bahan bakar, servis, pajak, dan pengingat perawatan kendaraan.',
+                'directions_car',
+                Boolean(settings.vehicleEnabled)
+              )}
+            </div>
           </article>
 
           <article class="bg-light-surface-container-lowest rounded-xl p-6 border border-light-outline-variant/50 flex flex-col gap-4">
@@ -1531,6 +1688,26 @@
               : 'border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container'
           }`;
         });
+      });
+    });
+
+    view().querySelectorAll('[data-setting-feature]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const key = btn.getAttribute('data-setting-feature');
+        const next = key === 'budget' ? !featureEnabled('budget') : !featureEnabled('vehicle');
+        const payload = key === 'budget' ? { budgetEnabled: next } : { vehicleEnabled: next };
+        btn.disabled = true;
+        try {
+          const settings = await api.updateSettings(payload);
+          state.settings = settings;
+          applyFeatureVisibility();
+          toast(next ? 'Fitur diaktifkan.' : 'Fitur dinonaktifkan.');
+          renderPengaturan();
+        } catch (err) {
+          btn.disabled = false;
+          if (handleAuthError(err)) return;
+          toast(err.message, 'error');
+        }
       });
     });
 
@@ -1827,30 +2004,661 @@
     });
   }
 
+  /* -------------------------------- kendaraan ----------------------------- */
+
+  function vehicleCardHTML(vehicle) {
+    const stats = vehicle.stats || {};
+    const oil = stats.oil || {};
+    const plate = vehicle.plate ? ` · ${esc(vehicle.plate)}` : '';
+    return `
+      <article class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/50 p-5 flex flex-col gap-4">
+        <header class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-11 h-11 rounded-full bg-light-surface-container-low text-light-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">${vehicle.kind === 'motorcycle' ? 'two_wheeler' : 'directions_car'}</span>
+            </div>
+            <div class="min-w-0">
+              <h2 class="font-title text-title-lg text-light-on-surface truncate">${esc(vehicle.name)}</h2>
+              <p class="font-body text-label-md text-light-on-surface-variant truncate">${esc(vehicleKindLabel(vehicle.kind))} · ${esc(vehicleFuelLabel(vehicle.fuelType))}${plate}</p>
+            </div>
+          </div>
+          <button type="button" data-edit-vehicle="${vehicle.id}" title="Edit kendaraan" class="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary transition-colors shrink-0">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+          </button>
+        </header>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="rounded-md bg-light-surface-container-low px-3 py-2.5">
+            <p class="font-label text-label-sm text-light-on-surface-variant">Total biaya</p>
+            <p class="font-mono text-mono-md tabular-nums text-light-on-surface">${rupiah(stats.totalSpent)}</p>
+          </div>
+          <div class="rounded-md bg-light-surface-container-low px-3 py-2.5">
+            <p class="font-label text-label-sm text-light-on-surface-variant">Odometer</p>
+            <p class="font-mono text-mono-md tabular-nums text-light-on-surface">${numText(stats.lastOdometer)} km</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-label text-label-sm ${stats.oil && stats.oil.status !== 'none' ? statusTone(oil.status) : 'bg-light-surface-container-low text-light-on-surface-variant'}">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">oil_barrel</span>
+            Oli: ${esc(dueText(oil))}
+          </span>
+          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-label text-label-sm ${stats.tax && stats.tax.date ? statusTone(stats.tax.status) : 'bg-light-surface-container-low text-light-on-surface-variant'}">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">receipt_long</span>
+            Pajak: ${esc(dueText(stats.tax))}
+          </span>
+        </div>
+        <a href="#/kendaraan/${vehicle.id}" class="inline-flex items-center justify-between gap-2 px-4 py-2.5 rounded-full bg-light-surface-container-low text-light-primary font-label text-label-md hover:bg-light-surface-container transition-colors">
+          <span>Buka detail</span>
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+        </a>
+      </article>`;
+  }
+
+  function vehicleListHTML(vehicles) {
+    const cards = vehicles.length
+      ? vehicles.map(vehicleCardHTML).join('')
+      : emptyState(
+          'directions_car',
+          'Belum ada kendaraan',
+          'Tambahkan kendaraan untuk mencatat bahan bakar, servis, pajak, dan biaya perawatan.',
+          `<button type="button" data-add-vehicle class="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-light-primary text-light-on-primary font-label text-label-md">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span><span>Tambah kendaraan</span>
+          </button>`
+        );
+
+    return `
+      <div class="flex flex-col gap-gutter-lg">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-title text-title-lg text-light-on-surface">Garasi</h2>
+            <p class="font-body text-body-md text-light-on-surface-variant">Pantau konsumsi BBM dan jadwal perawatan kendaraanmu.</p>
+          </div>
+          <button type="button" data-add-vehicle class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+            <span>Tambah kendaraan</span>
+          </button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-lg">${cards}</div>
+      </div>`;
+  }
+
+  function vehicleReminderHTML(label, info) {
+    const active = Boolean(info && (info.date || info.nextDate || info.nextOdometer != null));
+    const tone = active
+      ? statusTone(info.status)
+      : 'bg-light-surface-container-low text-light-on-surface-variant';
+    let detail = '';
+    if (info && info.nextOdometer != null) {
+      detail = `Target ${numText(info.nextOdometer)} km`;
+      if (info.remainingKm != null) detail += ` · sisa ${numText(info.remainingKm)} km`;
+    } else if (info && (info.nextDate || info.date)) {
+      detail = info.nextDate || info.date;
+    }
+    return `
+      <div class="flex items-center justify-between gap-3 rounded-md bg-light-surface-container-low px-3 py-2.5">
+        <div class="min-w-0">
+          <p class="font-label text-label-md text-light-on-surface">${esc(label)}</p>
+          <p class="font-body text-label-sm text-light-on-surface-variant truncate">${active ? esc(detail) : 'Belum diatur'}</p>
+        </div>
+        <span class="shrink-0 px-2.5 py-1 rounded-full font-label text-label-sm ${tone}">${esc(dueText(info))}</span>
+      </div>`;
+  }
+
+  function vehicleDetailHTML(vehicle) {
+    const stats = vehicle.stats || {};
+    const oil = stats.oil || {};
+    const weekly = stats.weekly || [];
+    const maxWeek = Math.max(1, ...weekly.map((week) => week.total));
+    const weekBars = weekly
+      .map((week) => {
+        const pct = week.total > 0 ? Math.max(Math.round((week.total / maxWeek) * 100), 6) : 3;
+        return `
+          <div class="flex flex-col items-center gap-1.5 h-full justify-end" title="${rupiah(week.total)}">
+            <div class="w-full ${week.total === maxWeek && week.total > 0 ? 'bg-light-secondary' : 'bg-light-primary-container'} rounded-t-md" style="height:${pct}%"></div>
+            <span class="font-label text-label-sm text-light-on-surface-variant shrink-0">${esc(week.label)}</span>
+          </div>`;
+      })
+      .join('');
+
+    const fuelHistory = stats.fuelHistory && stats.fuelHistory.length
+      ? stats.fuelHistory
+          .map(
+            (entry) => `
+          <li class="flex items-center justify-between gap-3 px-4 py-3">
+            <div class="min-w-0">
+              <p class="font-title text-title-md text-light-on-surface">${esc(dateLabel(entry.date))}${entry.fullTank ? ' · full tank' : ''}</p>
+              <p class="font-body text-label-md text-light-on-surface-variant">${numText(entry.odometer)} km · ${numText(entry.liters, 2)} L${entry.note ? ` · ${esc(entry.note)}` : ''}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <p class="font-mono text-mono-md tabular-nums text-light-on-surface">${rupiah(entry.amount)}</p>
+              <p class="font-body text-label-sm text-light-on-surface-variant">${entry.consumption != null ? `${numText(entry.consumption, 2)} L/100km` : '—'}</p>
+            </div>
+          </li>`
+          )
+          .join('')
+      : `<li class="px-4 py-6 text-center font-body text-body-md text-light-on-surface-variant">Belum ada catatan bahan bakar.</li>`;
+
+    const expenses = stats.expenses && stats.expenses.length
+      ? stats.expenses
+          .map(
+            (expense) => `
+          <li class="flex items-center justify-between gap-3 px-4 py-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded-full bg-light-surface-container-low text-light-primary flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">${vehicleExpenseIcon(expense.vehicleExpenseType)}</span>
+              </div>
+              <div class="min-w-0">
+                <p class="font-title text-title-md text-light-on-surface truncate">${esc(vehicleExpenseLabel(expense.vehicleExpenseType))}</p>
+                <p class="font-body text-label-md text-light-on-surface-variant truncate">${esc(dateLabel(expense.date))}${expense.note ? ` · ${esc(expense.note)}` : ''}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <span class="font-mono text-mono-md tabular-nums text-light-on-surface">${rupiah(expense.amount)}</span>
+              <button type="button" data-edit-expense="${expense.id}" title="Edit biaya" class="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary transition-colors">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+              </button>
+              <button type="button" data-delete-expense="${expense.id}" title="Hapus biaya" class="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-error-container hover:text-light-on-error-container transition-colors">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+              </button>
+            </div>
+          </li>`
+          )
+          .join('')
+      : `<li class="px-4 py-6 text-center font-body text-body-md text-light-on-surface-variant">Belum ada biaya kendaraan.</li>`;
+
+    const lastConsumption = stats.lastConsumption != null
+      ? `${numText(stats.lastConsumption, 2)} L/100km`
+      : '—';
+    const average = stats.averageConsumption != null
+      ? `${numText(stats.averageConsumption, 2)} L/100km`
+      : '—';
+
+    return `
+      <div class="flex flex-col gap-gutter-lg">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <a href="#/kendaraan" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-light-surface-container-low text-light-primary border border-light-outline-variant font-label text-label-md hover:bg-light-surface-container transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
+            <span>Kembali</span>
+          </a>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" data-edit-vehicle="${vehicle.id}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-light-surface-container-low text-light-on-surface font-label text-label-md hover:bg-light-surface-container transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+              <span>Edit</span>
+            </button>
+            <button type="button" data-delete-vehicle="${vehicle.id}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-md hover:opacity-90 transition-opacity">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+              <span>Hapus</span>
+            </button>
+            <button type="button" data-add-expense="${vehicle.id}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+              <span>Catat biaya</span>
+            </button>
+          </div>
+        </div>
+
+        <section class="bg-light-primary text-light-on-primary rounded-xl p-6 flex flex-col gap-4">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p class="font-label text-label-md text-light-on-primary/80">${esc(vehicleKindLabel(vehicle.kind))} · ${esc(vehicleFuelLabel(vehicle.fuelType))}${vehicle.plate ? ` · ${esc(vehicle.plate)}` : ''}</p>
+              <h2 class="font-headline text-headline-lg text-light-on-primary mt-1">${esc(vehicle.name)}</h2>
+            </div>
+            <div class="text-right">
+              <p class="font-label text-label-md text-light-on-primary/80">Odometer saat ini</p>
+              <p class="font-headline text-headline-lg tabular-nums text-light-on-primary">${numText(stats.lastOdometer)} km</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="px-3 py-1 rounded-full bg-light-primary-container text-light-on-primary font-label text-label-md">Total biaya ${rupiah(stats.totalSpent)}</span>
+            <span class="px-3 py-1 rounded-full bg-light-primary-container text-light-on-primary font-label text-label-md">${stats.fuelCount || 0} pengisian BBM</span>
+          </div>
+        </section>
+
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-lg">
+          <article class="bg-light-surface-container-lowest rounded-xl p-5 border border-light-outline-variant/50">
+            <p class="font-label text-label-md text-light-on-surface-variant">Rata-rata konsumsi</p>
+            <p class="font-headline text-headline-md tabular-nums text-light-on-surface mt-1">${average}</p>
+            <p class="font-body text-label-sm text-light-on-surface-variant">Konsumsi terakhir ${lastConsumption}</p>
+          </article>
+          <article class="bg-light-surface-container-lowest rounded-xl p-5 border border-light-outline-variant/50">
+            <p class="font-label text-label-md text-light-on-surface-variant">Total BBM</p>
+            <p class="font-headline text-headline-md tabular-nums text-light-on-surface mt-1">${numText(stats.totalLiters, 2)} L</p>
+            <p class="font-body text-label-sm text-light-on-surface-variant">${stats.fuelCount || 0} catatan pengisian</p>
+          </article>
+          <article class="bg-light-surface-container-lowest rounded-xl p-5 border border-light-outline-variant/50">
+            <p class="font-label text-label-md text-light-on-surface-variant">Jadwal oli</p>
+            <p class="font-title text-title-lg text-light-on-surface mt-1">${esc(dueText(oil))}</p>
+            <p class="font-body text-label-sm text-light-on-surface-variant">${oil.nextOdometer != null ? `Target ${numText(oil.nextOdometer)} km` : 'Atur interval oli'}</p>
+          </article>
+          <article class="bg-light-surface-container-lowest rounded-xl p-5 border border-light-outline-variant/50">
+            <p class="font-label text-label-md text-light-on-surface-variant">Kapasitas tangki</p>
+            <p class="font-headline text-headline-md tabular-nums text-light-on-surface mt-1">${numText(vehicle.tankSize, 2)} L</p>
+            <p class="font-body text-label-sm text-light-on-surface-variant">Odometer awal ${numText(vehicle.odometerStart)} km</p>
+          </article>
+        </section>
+
+        <section class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-lg">
+          <article class="bg-light-surface-container-lowest rounded-xl p-5 border border-light-outline-variant/50 flex flex-col gap-3">
+            <header>
+              <h2 class="font-title text-title-lg text-light-on-surface">Pengingat perawatan</h2>
+              <p class="font-body text-label-md text-light-on-surface-variant">Berdasarkan catatan servis dan tanggal kendaraan.</p>
+            </header>
+            ${vehicleReminderHTML('Ganti oli', oil)}
+            ${vehicleReminderHTML('Asuransi', stats.insurance)}
+            ${vehicleReminderHTML('Pajak', stats.tax)}
+          </article>
+
+          <article class="bg-light-surface-container-lowest rounded-xl p-5 border border-light-outline-variant/50 flex flex-col gap-4">
+            <header>
+              <h2 class="font-title text-title-lg text-light-on-surface">Biaya 8 minggu</h2>
+              <p class="font-body text-label-md text-light-on-surface-variant">Total pengeluaran kendaraan per minggu.</p>
+            </header>
+            <div class="grid grid-cols-8 gap-1.5 items-end h-40">${weekBars}</div>
+          </article>
+        </section>
+
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+          <article class="lg:col-span-7 bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/50 overflow-hidden">
+            <header class="px-4 py-4 border-b border-light-outline-variant/40">
+              <h2 class="font-title text-title-lg text-light-on-surface">Riwayat bahan bakar</h2>
+              <p class="font-body text-label-md text-light-on-surface-variant">Konsumsi dihitung antar pengisian full tank.</p>
+            </header>
+            <ul class="divide-y divide-light-outline-variant/40">${fuelHistory}</ul>
+          </article>
+          <article class="lg:col-span-5 bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/50 overflow-hidden">
+            <header class="px-4 py-4 border-b border-light-outline-variant/40 flex items-center justify-between gap-2">
+              <h2 class="font-title text-title-lg text-light-on-surface">Biaya terbaru</h2>
+              <button type="button" data-add-expense="${vehicle.id}" class="inline-flex items-center gap-1 px-3 py-2 rounded-full bg-light-surface-container-low text-light-primary font-label text-label-md hover:bg-light-surface-container transition-colors">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                <span>Tambah</span>
+              </button>
+            </header>
+            <ul class="divide-y divide-light-outline-variant/40">${expenses}</ul>
+          </article>
+        </section>
+      </div>`;
+  }
+
+  function openVehicleModal(vehicle) {
+    const editing = Boolean(vehicle);
+    const value = (key, fallback) => (vehicle && vehicle[key] != null ? vehicle[key] : fallback);
+    openModal(`
+      <div class="flex flex-col gap-5">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="font-label text-label-md text-light-on-surface-variant">Garasi</p>
+            <h2 class="font-title text-title-lg text-light-on-surface">${editing ? 'Edit kendaraan' : 'Tambah kendaraan'}</h2>
+          </div>
+          <button type="button" data-modal-close class="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <form id="vehicle-form" class="flex flex-col gap-4" novalidate>
+          <label class="flex flex-col gap-2">
+            <span class="font-label text-label-md text-light-on-surface">Nama kendaraan</span>
+            <input name="name" type="text" maxlength="60" required value="${esc(value('name', ''))}" placeholder="mis. Avanza keluarga" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+          </label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label class="flex flex-col gap-2">
+              <span class="font-label text-label-md text-light-on-surface">Jenis</span>
+              <select name="kind" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+                <option value="car"${value('kind', 'car') === 'car' ? ' selected' : ''}>Mobil</option>
+                <option value="motorcycle"${value('kind', '') === 'motorcycle' ? ' selected' : ''}>Motor</option>
+                <option value="other"${value('kind', '') === 'other' ? ' selected' : ''}>Lainnya</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-2">
+              <span class="font-label text-label-md text-light-on-surface">Bahan bakar</span>
+              <select name="fuelType" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+                ${['gasoline', 'diesel', 'electric', 'hybrid', 'other']
+                  .map((fuel) => `<option value="${fuel}"${value('fuelType', 'gasoline') === fuel ? ' selected' : ''}>${vehicleFuelLabel(fuel)}</option>`)
+                  .join('')}
+              </select>
+            </label>
+            <label class="flex flex-col gap-2">
+              <span class="font-label text-label-md text-light-on-surface">Nomor polisi</span>
+              <input name="plate" type="text" maxlength="30" value="${esc(value('plate', ''))}" placeholder="B 1234 XYZ" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+            </label>
+            <label class="flex flex-col gap-2">
+              <span class="font-label text-label-md text-light-on-surface">Kapasitas tangki (L)</span>
+              <input name="tankSize" type="number" min="0" max="1000" step="0.01" value="${esc(value('tankSize', ''))}" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+            </label>
+            <label class="flex flex-col gap-2">
+              <span class="font-label text-label-md text-light-on-surface">Odometer awal (km)</span>
+              <input name="odometerStart" type="number" min="0" step="1" value="${esc(value('odometerStart', 0))}" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+            </label>
+            <label class="flex flex-col gap-2">
+              <span class="font-label text-label-md text-light-on-surface">Interval oli (km)</span>
+              <input name="oilIntervalKm" type="number" min="0" step="1" value="${esc(value('oilIntervalKm', 5000))}" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+            </label>
+            <label class="flex flex-col gap-2">
+              <span class="font-label text-label-md text-light-on-surface">Interval oli (bulan)</span>
+              <input name="oilIntervalMonths" type="number" min="0" step="1" value="${esc(value('oilIntervalMonths', 6))}" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+            </label>
+            <label class="flex flex-col gap-2">
+              <span class="font-label text-label-md text-light-on-surface">Jatuh tempo asuransi</span>
+              <input name="insuranceExpiry" type="date" value="${esc(value('insuranceExpiry', ''))}" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+            </label>
+            <label class="flex flex-col gap-2">
+              <span class="font-label text-label-md text-light-on-surface">Jatuh tempo pajak</span>
+              <input name="taxExpiry" type="date" value="${esc(value('taxExpiry', ''))}" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+            </label>
+          </div>
+          <p id="vehicle-error" class="hidden font-body text-body-md text-light-error bg-light-error-container text-light-on-error-container rounded-md px-3 py-2"></p>
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button type="button" data-modal-close class="px-5 py-2.5 rounded-full text-light-on-surface-variant font-label text-label-md hover:bg-light-surface-container-low">Batal</button>
+            <button type="submit" class="px-6 py-3 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container">${editing ? 'Simpan perubahan' : 'Tambah kendaraan'}</button>
+          </div>
+        </form>
+      </div>`);
+
+    const root = $('#modal-root');
+    root.querySelectorAll('[data-modal-close]').forEach((btn) => btn.addEventListener('click', closeModal));
+    const form = $('#vehicle-form');
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const data = new FormData(form);
+      const errorBox = $('#vehicle-error');
+      const name = String(data.get('name') || '').trim();
+      if (!name) {
+        errorBox.textContent = 'Nama kendaraan wajib diisi.';
+        errorBox.classList.remove('hidden');
+        return;
+      }
+      const payload = {
+        name,
+        kind: String(data.get('kind') || 'car'),
+        plate: String(data.get('plate') || '').trim(),
+        fuelType: String(data.get('fuelType') || 'gasoline'),
+        tankSize: Number(data.get('tankSize') || 0),
+        odometerStart: Number(data.get('odometerStart') || 0),
+        oilIntervalKm: Number(data.get('oilIntervalKm') || 0),
+        oilIntervalMonths: Number(data.get('oilIntervalMonths') || 0),
+        insuranceExpiry: String(data.get('insuranceExpiry') || ''),
+        taxExpiry: String(data.get('taxExpiry') || ''),
+      };
+      const submit = form.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      try {
+        if (editing) await api.updateVehicle(vehicle.id, payload);
+        else await api.createVehicle(payload);
+        closeModal();
+        toast(editing ? 'Kendaraan diperbarui.' : 'Kendaraan ditambahkan.');
+        const detailId = parseRoute().parts[1];
+        renderKendaraan(editing && detailId ? vehicle.id : null);
+      } catch (err) {
+        submit.disabled = false;
+        if (handleAuthError(err)) return;
+        errorBox.textContent = err.message;
+        errorBox.classList.remove('hidden');
+      }
+    });
+  }
+
+  async function openVehicleExpenseModal(vehicle, expense) {
+    let categories = [];
+    try {
+      categories = await getCategories();
+    } catch (err) {
+      if (handleAuthError(err)) return;
+      toast(err.message, 'error');
+      return;
+    }
+    const editing = Boolean(expense);
+    const current = expense || {};
+    const selectedType = current.vehicleExpenseType || 'fuel';
+    const stats = vehicle.stats || {};
+    const initialOdometer = current.odometer != null
+      ? current.odometer
+      : (stats.lastOdometer != null ? stats.lastOdometer : vehicle.odometerStart);
+    openModal(`
+      <div class="flex flex-col gap-5">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="font-label text-label-md text-light-on-surface-variant">${esc(vehicle.name)}</p>
+            <h2 class="font-title text-title-lg text-light-on-surface">${editing ? 'Edit biaya kendaraan' : 'Catat biaya kendaraan'}</h2>
+          </div>
+          <button type="button" data-modal-close class="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <form id="vehicle-expense-form" class="flex flex-col gap-4" novalidate>
+          <label class="flex flex-col gap-2">
+            <span class="font-label text-label-md text-light-on-surface">Jenis biaya</span>
+            <select name="expenseType" id="vehicle-expense-type" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+              ${['fuel', 'service', 'oil', 'insurance', 'tax', 'purchase', 'accessories', 'other']
+                .map((type) => `<option value="${type}"${selectedType === type ? ' selected' : ''}>${vehicleExpenseLabel(type)}</option>`)
+                .join('')}
+            </select>
+          </label>
+          <label class="flex flex-col gap-2">
+            <span class="font-label text-label-md text-light-on-surface">Nominal (IDR)</span>
+            <div class="flex items-baseline gap-2 border-b border-light-outline-variant pb-2">
+              <span class="font-headline text-headline-md text-light-on-surface-variant">Rp</span>
+              <input id="vehicle-expense-amount" name="amount" type="text" inputmode="numeric" placeholder="0" required value="${current.amount ? Number(current.amount).toLocaleString('id-ID') : ''}" class="w-full bg-transparent border-0 p-0 font-headline text-headline-md tabular-nums text-light-on-surface focus:ring-0 focus:outline-none">
+            </div>
+          </label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label class="flex flex-col gap-2">
+              <span class="font-label text-label-md text-light-on-surface">Tanggal</span>
+              <input name="date" type="date" value="${esc(current.date || todayStr())}" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+            </label>
+            <label class="flex flex-col gap-2">
+              <span class="font-label text-label-md text-light-on-surface">Waktu</span>
+              <input name="time" type="time" value="${esc(current.time || currentTimeStr())}" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+            </label>
+            <label class="flex flex-col gap-2">
+              <span class="font-label text-label-md text-light-on-surface">Kategori (opsional)</span>
+              <select name="categoryId" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+                <option value="">Tanpa kategori</option>
+                ${categories.map((cat) => `<option value="${cat.id}"${String(current.categoryId) === String(cat.id) ? ' selected' : ''}>${esc(cat.name)}</option>`).join('')}
+              </select>
+            </label>
+            <label class="flex flex-col gap-2">
+              <span class="font-label text-label-md text-light-on-surface">Odometer (km)</span>
+              <input name="odometer" type="number" min="0" step="1" value="${initialOdometer != null ? initialOdometer : ''}" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+            </label>
+          </div>
+          <div id="vehicle-fuel-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-4${selectedType === 'fuel' ? '' : ' hidden'}">
+            <label class="flex flex-col gap-2">
+              <span class="font-label text-label-md text-light-on-surface">Jumlah liter</span>
+              <input name="liters" type="number" min="0" max="10000" step="0.01" placeholder="0" value="${current.liters != null ? current.liters : ''}" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+            </label>
+            <label class="flex items-center gap-2 pt-6 sm:pt-8">
+              <input name="fullTank" type="checkbox"${current.fullTank === false ? '' : ' checked'} class="w-4 h-4 rounded border-light-outline-variant text-light-primary focus:ring-light-primary">
+              <span class="font-body text-body-md text-light-on-surface">Tangki penuh</span>
+            </label>
+          </div>
+          <label class="flex flex-col gap-2">
+            <span class="font-label text-label-md text-light-on-surface">Catatan</span>
+            <input name="note" type="text" maxlength="200" value="${esc(current.note || '')}" placeholder="mis. Pertamax di SPBU depan" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+          </label>
+          <p id="vehicle-expense-error" class="hidden font-body text-body-md text-light-error bg-light-error-container text-light-on-error-container rounded-md px-3 py-2"></p>
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button type="button" data-modal-close class="px-5 py-2.5 rounded-full text-light-on-surface-variant font-label text-label-md hover:bg-light-surface-container-low">Batal</button>
+            <button type="submit" class="px-6 py-3 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container">${editing ? 'Simpan perubahan' : 'Simpan biaya'}</button>
+          </div>
+        </form>
+      </div>`);
+
+    const root = $('#modal-root');
+    root.querySelectorAll('[data-modal-close]').forEach((btn) => btn.addEventListener('click', closeModal));
+    const form = $('#vehicle-expense-form');
+    const amountInput = $('#vehicle-expense-amount');
+    amountInput.addEventListener('input', () => {
+      amountInput.value = formatDigitsInput(amountInput.value);
+    });
+    const typeSelect = $('#vehicle-expense-type');
+    const fuelFields = $('#vehicle-fuel-fields');
+    typeSelect.addEventListener('change', () => {
+      fuelFields.classList.toggle('hidden', typeSelect.value !== 'fuel');
+    });
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const data = new FormData(form);
+      const errorBox = $('#vehicle-expense-error');
+      const amount = Number(digitsOnly(amountInput.value) || 0);
+      const type = String(data.get('expenseType') || 'other');
+      if (amount <= 0) {
+        errorBox.textContent = 'Nominal harus lebih dari 0.';
+        errorBox.classList.remove('hidden');
+        return;
+      }
+      const litersValue = data.get('liters');
+      if (type === 'fuel' && !litersValue) {
+        errorBox.textContent = 'Jumlah liter wajib diisi untuk bahan bakar.';
+        errorBox.classList.remove('hidden');
+        return;
+      }
+      const payload = {
+        expenseType: type,
+        amount,
+        date: String(data.get('date') || todayStr()),
+        time: String(data.get('time') || currentTimeStr()),
+        note: String(data.get('note') || '').trim(),
+        categoryId: data.get('categoryId') ? Number(data.get('categoryId')) : null,
+        odometer: data.get('odometer') ? Number(data.get('odometer')) : null,
+        liters: type === 'fuel' && litersValue ? Number(litersValue) : null,
+        fullTank: type === 'fuel' ? data.get('fullTank') === 'on' : true,
+      };
+      const submit = form.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      try {
+        if (editing) await api.updateVehicleExpense(vehicle.id, expense.id, payload);
+        else await api.createVehicleExpense(vehicle.id, payload);
+        closeModal();
+        toast(editing ? 'Biaya kendaraan diperbarui.' : 'Biaya kendaraan disimpan.');
+        renderKendaraan(vehicle.id);
+      } catch (err) {
+        submit.disabled = false;
+        if (handleAuthError(err)) return;
+        errorBox.textContent = err.message;
+        errorBox.classList.remove('hidden');
+      }
+    });
+  }
+
+  async function renderKendaraan(vehicleId) {
+    const token = ++state.loadToken;
+    const id = Number(vehicleId);
+    if (id) setHeader('Garasi', 'Detail kendaraan', { showAdd: false });
+    else setHeader('Garasi', 'Kendaraan', { showAdd: false });
+    view().innerHTML = loadingView();
+    try {
+      if (id) {
+        const data = await api.vehicle(id);
+        if (token !== state.loadToken) return;
+        const vehicle = data.vehicle;
+        setHeader('Garasi', vehicle.name, { showAdd: false });
+        view().innerHTML = vehicleDetailHTML(vehicle);
+
+        view().querySelectorAll('[data-edit-vehicle]').forEach((btn) => {
+          btn.addEventListener('click', () => openVehicleModal(vehicle));
+        });
+        view().querySelectorAll('[data-add-expense]').forEach((btn) => {
+          btn.addEventListener('click', () => openVehicleExpenseModal(vehicle));
+        });
+        const deleteVehicle = view().querySelector('[data-delete-vehicle]');
+        if (deleteVehicle) {
+          deleteVehicle.addEventListener('click', async () => {
+            const confirmed = window.confirm(
+              `Hapus kendaraan "${vehicle.name}"? Semua catatan biaya kendaraan ini juga akan dihapus.`
+            );
+            if (!confirmed) return;
+            deleteVehicle.disabled = true;
+            try {
+              await api.deleteVehicle(vehicle.id);
+              toast('Kendaraan dihapus.');
+              window.location.hash = '#/kendaraan';
+            } catch (err) {
+              deleteVehicle.disabled = false;
+              if (handleAuthError(err)) return;
+              toast(err.message, 'error');
+            }
+          });
+        }
+        view().querySelectorAll('[data-edit-expense]').forEach((btn) => {
+          const expense = (vehicle.stats.expenses || []).find(
+            (item) => String(item.id) === btn.getAttribute('data-edit-expense')
+          );
+          if (expense) {
+            btn.addEventListener('click', () => openVehicleExpenseModal(vehicle, expense));
+          }
+        });
+        view().querySelectorAll('[data-delete-expense]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            if (!window.confirm('Hapus catatan biaya kendaraan ini?')) return;
+            btn.disabled = true;
+            try {
+              await api.deleteTransaction(Number(btn.getAttribute('data-delete-expense')));
+              toast('Biaya kendaraan dihapus.');
+              renderKendaraan(vehicle.id);
+            } catch (err) {
+              btn.disabled = false;
+              if (handleAuthError(err)) return;
+              toast(err.message, 'error');
+            }
+          });
+        });
+      } else {
+        const data = await api.vehicles();
+        if (token !== state.loadToken) return;
+        const vehicles = data.vehicles || [];
+        view().innerHTML = vehicleListHTML(vehicles);
+        view().querySelectorAll('[data-add-vehicle]').forEach((btn) => {
+          btn.addEventListener('click', () => openVehicleModal());
+        });
+        view().querySelectorAll('[data-edit-vehicle]').forEach((btn) => {
+          const vehicle = vehicles.find((item) => String(item.id) === btn.getAttribute('data-edit-vehicle'));
+          if (vehicle) btn.addEventListener('click', () => openVehicleModal(vehicle));
+        });
+      }
+    } catch (err) {
+      if (token !== state.loadToken || handleAuthError(err)) return;
+      view().innerHTML = errorView(err.message);
+      bindRetry();
+    }
+  }
+
   /* --------------------------------- router ------------------------------- */
 
   const ROUTES = {
     ringkasan: renderRingkasan,
     transaksi: renderTransaksi,
     anggaran: renderAnggaran,
+    kendaraan: renderKendaraan,
     grafik: renderGrafik,
     pengaturan: renderPengaturan,
     catat: renderCatat,
   };
 
-  function currentRoute() {
+  function parseRoute() {
     const raw = String(window.location.hash || '').replace(/^#\/?/, '').trim();
-    const name = raw.split(/[?/]/)[0];
+    const path = raw.split('?')[0];
+    const parts = path.split('/').filter(Boolean);
+    return { name: parts[0] || 'ringkasan', parts };
+  }
+
+  function currentRoute() {
+    const { name } = parseRoute();
     return ROUTES[name] ? name : 'ringkasan';
   }
 
   function renderCurrentRoute() {
-    const route = currentRoute();
+    const parsed = parseRoute();
+    const route = ROUTES[parsed.name] ? parsed.name : 'ringkasan';
     state.route = route;
     setActiveNav(route);
+    applyFeatureVisibility();
     window.scrollTo(0, 0);
+
+    if ((route === 'anggaran' && !featureEnabled('budget'))
+      || (route === 'kendaraan' && !featureEnabled('vehicle'))) {
+      window.location.hash = '#/ringkasan';
+      return;
+    }
+
     const render = ROUTES[route] || renderRingkasan;
-    render();
+    render(parsed.parts[1]);
   }
 
   async function init() {
@@ -1873,6 +2681,7 @@
     }
 
     applyTheme(currentTheme());
+    applyFeatureVisibility();
     const displayName = state.user.isDemo ? 'Demo' : state.user.username;
     $('#user-name').textContent = displayName;
     $('#user-initial').textContent = displayName.slice(0, 2).toUpperCase() || '?';

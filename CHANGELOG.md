@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0] - 2026-12-09
+
+### Added
+
+- Pengaturan untuk mengaktifkan/menonaktifkan modul anggaran.
+- Modul kendaraan opsional dengan CRUD kendaraan dan biaya kendaraan.
+- Pencatatan BBM, konsumsi L/100km, servis, oli, asuransi, dan pajak.
+- Ringkasan biaya kendaraan, pengingat perawatan, dan riwayat BBM.
+- Endpoint API `vehicles`, `vehicles/<id>`, dan `vehicles/<id>/expenses`.
+
+### Changed
+
+- `GET settings` dan `PUT settings` sekarang menyertakan `budgetEnabled` dan
+  `vehicleEnabled`.
+- Navigasi dan halaman anggaran/kendaraan mengikuti preferensi fitur pengguna.
+- Daftar transaksi menampilkan konteks biaya kendaraan.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added

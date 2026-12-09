@@ -13,6 +13,8 @@ aplikasi Android [UangKu Mobile](https://github.com/arifnurrohim/uangku-mobile).
 - Grafik 6/12 bulan dan proporsi pengeluaran per kategori.
 - Ekspor/impor CSV.
 - Tema terang/gelap.
+- Modul anggaran opsional yang dapat dinonaktifkan dari pengaturan.
+- Modul kendaraan opsional: BBM, konsumsi, servis, oli, asuransi, dan pajak.
 - Akun demo per perangkat dan autentikasi token untuk aplikasi Android.
 - API sinkronisasi `GET sync` untuk mobile offline-first.
 

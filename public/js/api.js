@@ -88,5 +88,14 @@ const api = (() => {
 
     budgets: (month) => request(`/api/budgets${month ? `?month=${encodeURIComponent(month)}` : ''}`),
     setBudget: (payload) => request('/api/budgets', { method: 'PUT', body: payload }),
+
+    vehicles: () => request('/api/vehicles'),
+    vehicle: (id) => request(`/api/vehicles/${id}`),
+    createVehicle: (payload) => request('/api/vehicles', { method: 'POST', body: payload }),
+    updateVehicle: (id, payload) => request(`/api/vehicles/${id}`, { method: 'PUT', body: payload }),
+    deleteVehicle: (id) => request(`/api/vehicles/${id}`, { method: 'DELETE' }),
+    createVehicleExpense: (id, payload) => request(`/api/vehicles/${id}/expenses`, { method: 'POST', body: payload }),
+    updateVehicleExpense: (id, expenseId, payload) =>
+      request(`/api/vehicles/${id}/expenses/${expenseId}`, { method: 'PUT', body: payload }),
   };
 })();

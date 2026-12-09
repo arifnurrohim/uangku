@@ -19,6 +19,12 @@ HTML + Tailwind + JavaScript murni yang sudah dikompilasi.
   mengikuti bulan mulai (contoh: 25 Des–24 Jan = Desember). Untuk tanggal 29–31,
   jika bulan lebih pendek maka mulai otomatis memakai hari terakhir bulan itu.
   Ringkasan, riwayat, anggaran, dan grafik mengikuti periode ini.
+- **Fitur opsional**: modul **anggaran** dan **kendaraan** dapat diaktifkan atau
+  dinonaktifkan dari halaman Pengaturan. Navigasi dan halaman terkait otomatis
+  mengikuti preferensi tersebut.
+- **Kendaraan**: catat BBM, konsumsi L/100km, servis, ganti oli, asuransi, pajak,
+  dan biaya lain. Tersedia ringkasan biaya, riwayat BBM, serta pengingat servis
+  berdasarkan kilometer dan tanggal.
 - **Tema terang/gelap** dengan preferensi tersimpan di `localStorage` per perangkat
   (default terang). Semua halaman memakai warna semantik yang sama.
 - **CRUD kategori** (tambah, ubah nama/ikon/warna, hapus) dengan konfirmasi.
@@ -235,6 +241,10 @@ kategori, serta ekspor/impor CSV dari UI. Endpoint tambahan:
 ?r=settings
 ?r=stats/monthly&month=2026-12&months=6
 ?r=transactions/export
+?r=vehicles
+?r=vehicles/1
+POST ?r=vehicles/1/expenses
+PUT ?r=vehicles/1/expenses/6
 ```
 
 Impor CSV memakai `POST ?r=transactions/import` dengan body JSON `{ "csv": "..." }`.

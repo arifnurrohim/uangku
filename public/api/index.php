@@ -144,19 +144,59 @@ function valid_fiscal_day($value): ?int
     return ($value >= 1 && $value <= 31) ? $value : null;
 }
 
-function fiscal_start_day(int $userId): int
+function feature_settings(int $userId): array
 {
-    static $cache = [];
-    if (isset($cache[$userId])) {
-        return $cache[$userId];
+    $stmt = db()->prepare(
+        'SELECT fiscal_start_day, budget_enabled, vehicle_enabled
+           FROM user_settings WHERE user_id = ?'
+    );
+    $stmt->execute([$userId]);
+    $row = $stmt->fetch();
+    if ($row === false) {
+        return [
+            'fiscalStartDay' => 1,
+            'budgetEnabled' => true,
+            'vehicleEnabled' => false,
+        ];
     }
 
-    $stmt = db()->prepare('SELECT fiscal_start_day FROM user_settings WHERE user_id = ?');
-    $stmt->execute([$userId]);
-    $value = $stmt->fetchColumn();
-    $day = valid_fiscal_day($value === false ? 1 : $value) ?? 1;
-    $cache[$userId] = $day;
-    return $day;
+    return [
+        'fiscalStartDay' => valid_fiscal_day($row['fiscal_start_day']) ?? 1,
+        'budgetEnabled' => (bool) ((int) $row['budget_enabled']),
+        'vehicleEnabled' => (bool) ((int) $row['vehicle_enabled']),
+    ];
+}
+
+function fiscal_start_day(int $userId): int
+{
+    return feature_settings($userId)['fiscalStartDay'];
+}
+
+function valid_date_string($value): ?string
+{
+    if (!is_string($value)) {
+        return null;
+    }
+    $value = trim($value);
+    $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+    if (!$parsed || $parsed->format('Y-m-d') !== $value) {
+        return null;
+    }
+    return $value;
+}
+
+function bool_value($value): ?bool
+{
+    if (is_bool($value)) {
+        return $value;
+    }
+    if ($value === 1 || $value === '1' || $value === 'true' || $value === 'on') {
+        return true;
+    }
+    if ($value === 0 || $value === '0' || $value === 'false' || $value === 'off') {
+        return false;
+    }
+    return null;
 }
 
 function period_key_for_date(string $date, int $startDay): string
@@ -202,7 +242,8 @@ function normalize_time($value): ?string
 
 function settings_payload(int $userId): array
 {
-    $startDay = fiscal_start_day($userId);
+    $features = feature_settings($userId);
+    $startDay = $features['fiscalStartDay'];
     $period = current_period_for_user($userId);
     $bounds = period_bounds($period, $startDay);
     return [
@@ -212,6 +253,8 @@ function settings_payload(int $userId): array
         'periodRange' => period_range_label($period, $startDay),
         'periodStart' => $bounds['start'],
         'periodEnd' => $bounds['end'],
+        'budgetEnabled' => $features['budgetEnabled'],
+        'vehicleEnabled' => $features['vehicleEnabled'],
     ];
 }
 
@@ -325,6 +368,22 @@ function migrate(PDO $pdo): void
             UNIQUE (user_id, category_id, month)
         )',
         'CREATE INDEX IF NOT EXISTS idx_budgets_user_month ON budgets (user_id, month)',
+        'CREATE TABLE IF NOT EXISTS vehicles (
+            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id             INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            name                TEXT NOT NULL,
+            kind                TEXT NOT NULL DEFAULT \'car\',
+            plate               TEXT NOT NULL DEFAULT \'\',
+            fuel_type           TEXT NOT NULL DEFAULT \'gasoline\',
+            tank_size           REAL NOT NULL DEFAULT 0,
+            odometer_start      INTEGER NOT NULL DEFAULT 0,
+            oil_interval_km     INTEGER NOT NULL DEFAULT 5000,
+            oil_interval_months INTEGER NOT NULL DEFAULT 6,
+            insurance_expiry    TEXT NOT NULL DEFAULT \'\',
+            tax_expiry          TEXT NOT NULL DEFAULT \'\',
+            created_at          TEXT NOT NULL DEFAULT (datetime(\'now\'))
+        )',
+        'CREATE INDEX IF NOT EXISTS idx_vehicles_user ON vehicles (user_id)',
         'CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
         'CREATE TABLE IF NOT EXISTS demo_accounts (
             user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -353,10 +412,34 @@ function migrate(PDO $pdo): void
         $pdo->exec($sql);
     }
 
+    $settingsColumns = $pdo->query('PRAGMA table_info(user_settings)')->fetchAll();
+    $settingsNames = array_map(static fn (array $col): string => (string) $col['name'], $settingsColumns);
+    if (!in_array('budget_enabled', $settingsNames, true)) {
+        $pdo->exec('ALTER TABLE user_settings ADD COLUMN budget_enabled INTEGER NOT NULL DEFAULT 1');
+    }
+    if (!in_array('vehicle_enabled', $settingsNames, true)) {
+        $pdo->exec('ALTER TABLE user_settings ADD COLUMN vehicle_enabled INTEGER NOT NULL DEFAULT 0');
+    }
+
     $columns = $pdo->query('PRAGMA table_info(transactions)')->fetchAll();
     $names = array_map(static fn (array $col): string => (string) $col['name'], $columns);
     if (!in_array('time', $names, true)) {
         $pdo->exec("ALTER TABLE transactions ADD COLUMN time TEXT NOT NULL DEFAULT ''");
+    }
+    if (!in_array('vehicle_id', $names, true)) {
+        $pdo->exec('ALTER TABLE transactions ADD COLUMN vehicle_id INTEGER REFERENCES vehicles(id) ON DELETE SET NULL');
+    }
+    if (!in_array('vehicle_expense_type', $names, true)) {
+        $pdo->exec("ALTER TABLE transactions ADD COLUMN vehicle_expense_type TEXT NOT NULL DEFAULT ''");
+    }
+    if (!in_array('odometer', $names, true)) {
+        $pdo->exec('ALTER TABLE transactions ADD COLUMN odometer INTEGER');
+    }
+    if (!in_array('liters', $names, true)) {
+        $pdo->exec('ALTER TABLE transactions ADD COLUMN liters REAL');
+    }
+    if (!in_array('full_tank', $names, true)) {
+        $pdo->exec('ALTER TABLE transactions ADD COLUMN full_tank INTEGER NOT NULL DEFAULT 1');
     }
 }
 
@@ -692,10 +775,16 @@ function transaction_row(array $row): array
         'note' => $row['note'] ?? '',
         'date' => $row['date'],
         'time' => $row['time'] ?? '',
-        'categoryId' => $row['category_id'] === null ? null : (int) $row['category_id'],
+        'categoryId' => ($row['category_id'] ?? null) === null ? null : (int) $row['category_id'],
         'categoryName' => $row['category_name'] ?? ($type === 'income' ? 'Pemasukan' : 'Tanpa kategori'),
         'icon' => $row['icon'] ?? ($type === 'income' ? 'payments' : 'category'),
         'color' => $row['color'] ?? ($type === 'income' ? 'success' : 'primary'),
+        'vehicleId' => ($row['vehicle_id'] ?? null) === null ? null : (int) $row['vehicle_id'],
+        'vehicleName' => $row['vehicle_name'] ?? '',
+        'vehicleExpenseType' => $row['vehicle_expense_type'] ?? '',
+        'odometer' => ($row['odometer'] ?? null) === null ? null : (int) $row['odometer'],
+        'liters' => ($row['liters'] ?? null) === null ? null : (float) $row['liters'],
+        'fullTank' => !isset($row['full_tank']) || (int) $row['full_tank'] === 1,
     ];
 }
 
@@ -703,9 +792,11 @@ function fetch_transaction(PDO $pdo, int $userId, int $id): ?array
 {
     $stmt = $pdo->prepare(
         'SELECT t.id, t.type, t.amount, t.note, t.date, t.time, t.category_id,
-                c.name AS category_name, c.icon, c.color
+                t.vehicle_id, t.vehicle_expense_type, t.odometer, t.liters, t.full_tank,
+                v.name AS vehicle_name, c.name AS category_name, c.icon, c.color
            FROM transactions t
            LEFT JOIN categories c ON c.id = t.category_id
+           LEFT JOIN vehicles v ON v.id = t.vehicle_id
           WHERE t.id = ? AND t.user_id = ?'
     );
     $stmt->execute([$id, $userId]);
@@ -713,6 +804,393 @@ function fetch_transaction(PDO $pdo, int $userId, int $id): ?array
     return $row ? transaction_row($row) : null;
 }
 
+function vehicle_row(array $row): array
+{
+    return [
+        'id' => (int) $row['id'],
+        'name' => $row['name'],
+        'kind' => $row['kind'],
+        'plate' => $row['plate'] ?? '',
+        'fuelType' => $row['fuel_type'] ?? 'gasoline',
+        'tankSize' => (float) ($row['tank_size'] ?? 0),
+        'odometerStart' => (int) ($row['odometer_start'] ?? 0),
+        'oilIntervalKm' => (int) ($row['oil_interval_km'] ?? 5000),
+        'oilIntervalMonths' => (int) ($row['oil_interval_months'] ?? 6),
+        'insuranceExpiry' => $row['insurance_expiry'] ?? '',
+        'taxExpiry' => $row['tax_expiry'] ?? '',
+        'createdAt' => $row['created_at'] ?? '',
+    ];
+}
+
+function vehicle_find(PDO $pdo, int $userId, int $id): ?array
+{
+    $stmt = $pdo->prepare('SELECT * FROM vehicles WHERE id = ? AND user_id = ?');
+    $stmt->execute([$id, $userId]);
+    $row = $stmt->fetch();
+    return $row ? vehicle_row($row) : null;
+}
+
+function vehicle_date_status(?string $date): array
+{
+    if (!$date) {
+        return ['date' => '', 'days' => null, 'status' => 'none'];
+    }
+    $target = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+    if (!$target) {
+        return ['date' => $date, 'days' => null, 'status' => 'none'];
+    }
+    $today = new DateTimeImmutable(today_string());
+    $days = (int) $today->diff($target)->format('%r%a');
+    $status = $days < 0 ? 'critical' : ($days <= 30 ? 'warning' : 'ok');
+    return ['date' => $date, 'days' => $days, 'status' => $status];
+}
+
+function vehicle_stats(PDO $pdo, int $userId, array $vehicle): array
+{
+    $vehicleId = (int) $vehicle['id'];
+    $stmt = $pdo->prepare(
+        'SELECT t.id, t.type, t.amount, t.note, t.date, t.time, t.category_id,
+                t.vehicle_id, t.vehicle_expense_type, t.odometer, t.liters, t.full_tank,
+                v.name AS vehicle_name, c.name AS category_name, c.icon, c.color
+           FROM transactions t
+           LEFT JOIN categories c ON c.id = t.category_id
+           LEFT JOIN vehicles v ON v.id = t.vehicle_id
+          WHERE t.user_id = ? AND t.vehicle_id = ?
+          ORDER BY t.date ASC, t.time ASC, t.id ASC'
+    );
+    $stmt->execute([$userId, $vehicleId]);
+    $expenses = array_map('transaction_row', $stmt->fetchAll());
+
+    $totalSpent = 0;
+    $totalLiters = 0.0;
+    $lastOdometer = (int) $vehicle['odometerStart'];
+    $lastOil = null;
+    $byType = [];
+
+    foreach ($expenses as $expense) {
+        $totalSpent += (int) $expense['amount'];
+        if ($expense['odometer'] !== null) {
+            $lastOdometer = max($lastOdometer, (int) $expense['odometer']);
+        }
+        $type = (string) $expense['vehicleExpenseType'];
+        if ($type === '') {
+            $type = 'other';
+        }
+        if (!isset($byType[$type])) {
+            $byType[$type] = ['type' => $type, 'amount' => 0, 'count' => 0];
+        }
+        $byType[$type]['amount'] += (int) $expense['amount'];
+        $byType[$type]['count']++;
+        if ($type === 'oil') {
+            $lastOil = $expense;
+        }
+    }
+
+    $fuel = array_values(array_filter(
+        $expenses,
+        static fn (array $expense): bool => $expense['vehicleExpenseType'] === 'fuel'
+    ));
+    $lastFullOdometer = null;
+    $segmentLiters = 0.0;
+    $consume = [];
+    foreach ($fuel as $index => $entry) {
+        $liters = $entry['liters'] === null ? 0.0 : (float) $entry['liters'];
+        $odometer = $entry['odometer'];
+        $totalLiters += $liters;
+        if ($odometer === null || $liters <= 0) {
+            continue;
+        }
+        if ($lastFullOdometer === null) {
+            if ($entry['fullTank']) {
+                $lastFullOdometer = (int) $odometer;
+                $segmentLiters = 0.0;
+            }
+            continue;
+        }
+        $segmentLiters += $liters;
+        if ($entry['fullTank']) {
+            $distance = (int) $odometer - $lastFullOdometer;
+            if ($distance > 0 && $segmentLiters > 0) {
+                $value = ($segmentLiters / $distance) * 100;
+                $consume[] = $value;
+                $fuel[$index]['consumption'] = round($value, 2);
+            }
+            $lastFullOdometer = (int) $odometer;
+            $segmentLiters = 0.0;
+        }
+    }
+
+    $fuelHistory = [];
+    foreach ($fuel as $entry) {
+        $entry['consumption'] = $entry['consumption'] ?? null;
+        $fuelHistory[] = $entry;
+    }
+
+    $averageConsumption = $consume
+        ? round(array_sum($consume) / count($consume), 2)
+        : null;
+    $lastConsumption = $consume ? round($consume[count($consume) - 1], 2) : null;
+
+    $oilIntervalKm = max(0, (int) $vehicle['oilIntervalKm']);
+    $oilIntervalMonths = max(0, (int) $vehicle['oilIntervalMonths']);
+    $oilBaseOdometer = $lastOil && $lastOil['odometer'] !== null
+        ? (int) $lastOil['odometer']
+        : (int) $vehicle['odometerStart'];
+    $oilNextOdometer = $oilIntervalKm > 0 ? $oilBaseOdometer + $oilIntervalKm : null;
+    $oilRemainingKm = $oilNextOdometer === null ? null : $oilNextOdometer - $lastOdometer;
+
+    $oilBaseDate = $lastOil && $lastOil['date']
+        ? $lastOil['date']
+        : substr((string) $vehicle['createdAt'], 0, 10);
+    if ($oilBaseDate === '') {
+        $oilBaseDate = today_string();
+    }
+    $oilNextDate = null;
+    $oilDaysRemaining = null;
+    if ($oilIntervalMonths > 0) {
+        $base = DateTimeImmutable::createFromFormat('!Y-m-d', $oilBaseDate);
+        if ($base) {
+            $next = $base->modify('+' . $oilIntervalMonths . ' months');
+            $oilNextDate = $next->format('Y-m-d');
+            $oilDaysRemaining = (int) (new DateTimeImmutable(today_string()))->diff($next)->format('%r%a');
+        }
+    }
+    $oilStatus = 'ok';
+    if (($oilRemainingKm !== null && $oilRemainingKm <= 0)
+        || ($oilDaysRemaining !== null && $oilDaysRemaining <= 0)) {
+        $oilStatus = 'critical';
+    } elseif (($oilRemainingKm !== null && $oilRemainingKm <= 500)
+        || ($oilDaysRemaining !== null && $oilDaysRemaining <= 30)) {
+        $oilStatus = 'warning';
+    }
+    if ($oilRemainingKm === null && $oilDaysRemaining === null) {
+        $oilStatus = 'none';
+    }
+
+    $weekly = [];
+    $weekStart = new DateTimeImmutable('monday this week');
+    for ($i = 7; $i >= 0; $i--) {
+        $start = $weekStart->modify('-' . $i . ' weeks');
+        $end = $start->modify('+6 days');
+        $total = 0;
+        foreach ($expenses as $expense) {
+            if ($expense['date'] >= $start->format('Y-m-d')
+                && $expense['date'] <= $end->format('Y-m-d')) {
+                $total += (int) $expense['amount'];
+            }
+        }
+        $weekly[] = [
+            'label' => $start->format('d/m'),
+            'start' => $start->format('Y-m-d'),
+            'end' => $end->format('Y-m-d'),
+            'total' => $total,
+        ];
+    }
+
+    return [
+        'expenses' => array_reverse($expenses),
+        'fuelHistory' => array_reverse($fuelHistory),
+        'totalSpent' => $totalSpent,
+        'lastOdometer' => $lastOdometer,
+        'totalLiters' => round($totalLiters, 2),
+        'fuelCount' => count($fuel),
+        'averageConsumption' => $averageConsumption,
+        'lastConsumption' => $lastConsumption,
+        'byType' => array_values($byType),
+        'weekly' => $weekly,
+        'oil' => [
+            'lastOdometer' => $lastOil && $lastOil['odometer'] !== null ? (int) $lastOil['odometer'] : null,
+            'lastDate' => $lastOil['date'] ?? '',
+            'nextOdometer' => $oilNextOdometer,
+            'remainingKm' => $oilRemainingKm,
+            'nextDate' => $oilNextDate,
+            'daysRemaining' => $oilDaysRemaining,
+            'status' => $oilStatus,
+        ],
+        'insurance' => vehicle_date_status($vehicle['insuranceExpiry']),
+        'tax' => vehicle_date_status($vehicle['taxExpiry']),
+    ];
+}
+
+function vehicle_payload(PDO $pdo, int $userId, array $vehicle): array
+{
+    return array_merge($vehicle, ['stats' => vehicle_stats($pdo, $userId, $vehicle)]);
+}
+
+function vehicle_payload_from_input(array $body, ?array $existing = null): array
+{
+    $name = array_key_exists('name', $body)
+        ? trim((string) $body['name'])
+        : (string) ($existing['name'] ?? '');
+    if ($name === '' || text_length($name) > 60) {
+        return ['error' => 'Nama kendaraan wajib diisi maksimal 60 karakter.'];
+    }
+
+    $kind = array_key_exists('kind', $body)
+        ? (string) $body['kind']
+        : (string) ($existing['kind'] ?? 'car');
+    if (!in_array($kind, ['car', 'motorcycle', 'other'], true)) {
+        return ['error' => 'Jenis kendaraan tidak valid.'];
+    }
+
+    $fuelType = array_key_exists('fuelType', $body)
+        ? (string) $body['fuelType']
+        : (string) ($existing['fuelType'] ?? 'gasoline');
+    if (!in_array($fuelType, ['gasoline', 'diesel', 'electric', 'hybrid', 'other'], true)) {
+        return ['error' => 'Jenis bahan bakar tidak valid.'];
+    }
+
+    $plate = array_key_exists('plate', $body)
+        ? cut(trim((string) $body['plate']), 30)
+        : (string) ($existing['plate'] ?? '');
+
+    $tankSize = (float) ($existing['tankSize'] ?? 0);
+    if (array_key_exists('tankSize', $body)) {
+        if (!is_numeric($body['tankSize']) || (float) $body['tankSize'] < 0 || (float) $body['tankSize'] > 1000) {
+            return ['error' => 'Kapasitas tangki harus antara 0 dan 1000 liter.'];
+        }
+        $tankSize = round((float) $body['tankSize'], 2);
+    }
+
+    $odometerStart = (int) ($existing['odometerStart'] ?? 0);
+    if (array_key_exists('odometerStart', $body)) {
+        $odometerStart = require_int($body['odometerStart'], 0, 100000000);
+        if ($odometerStart === null) {
+            return ['error' => 'Odometer awal tidak valid.'];
+        }
+    }
+
+    $oilIntervalKm = (int) ($existing['oilIntervalKm'] ?? 5000);
+    if (array_key_exists('oilIntervalKm', $body)) {
+        $oilIntervalKm = require_int($body['oilIntervalKm'], 0, 1000000);
+        if ($oilIntervalKm === null) {
+            return ['error' => 'Interval oli (km) tidak valid.'];
+        }
+    }
+
+    $oilIntervalMonths = (int) ($existing['oilIntervalMonths'] ?? 6);
+    if (array_key_exists('oilIntervalMonths', $body)) {
+        $oilIntervalMonths = require_int($body['oilIntervalMonths'], 0, 120);
+        if ($oilIntervalMonths === null) {
+            return ['error' => 'Interval oli (bulan) tidak valid.'];
+        }
+    }
+
+    $readDate = static function ($value, string $label): array {
+        if ($value === null || $value === '') {
+            return ['value' => ''];
+        }
+        $date = valid_date_string($value);
+        return $date === null
+            ? ['error' => $label . ' harus berupa tanggal YYYY-MM-DD.']
+            : ['value' => $date];
+    };
+
+    if (array_key_exists('insuranceExpiry', $body)) {
+        $insurance = $readDate($body['insuranceExpiry'], 'Tanggal asuransi');
+        if (isset($insurance['error'])) {
+            return $insurance;
+        }
+        $insuranceExpiry = $insurance['value'];
+    } else {
+        $insuranceExpiry = (string) ($existing['insuranceExpiry'] ?? '');
+    }
+
+    if (array_key_exists('taxExpiry', $body)) {
+        $tax = $readDate($body['taxExpiry'], 'Tanggal pajak');
+        if (isset($tax['error'])) {
+            return $tax;
+        }
+        $taxExpiry = $tax['value'];
+    } else {
+        $taxExpiry = (string) ($existing['taxExpiry'] ?? '');
+    }
+
+    return [
+        'data' => [
+            'name' => $name,
+            'kind' => $kind,
+            'plate' => $plate,
+            'fuelType' => $fuelType,
+            'tankSize' => $tankSize,
+            'odometerStart' => $odometerStart,
+            'oilIntervalKm' => $oilIntervalKm,
+            'oilIntervalMonths' => $oilIntervalMonths,
+            'insuranceExpiry' => $insuranceExpiry,
+            'taxExpiry' => $taxExpiry,
+        ],
+    ];
+}
+
+
+function vehicle_expense_payload_from_input(PDO $pdo, int $userId, array $body): array
+{
+    $amount = require_int($body['amount'] ?? null, 1, 999999999999);
+    if ($amount === null) {
+        return ['error' => 'Nominal biaya kendaraan tidak valid.'];
+    }
+    $expenseType = isset($body['expenseType']) && is_string($body['expenseType'])
+        ? $body['expenseType']
+        : 'other';
+    if (!in_array($expenseType, ['fuel', 'service', 'oil', 'insurance', 'tax', 'purchase', 'accessories', 'other'], true)) {
+        return ['error' => 'Jenis biaya kendaraan tidak valid.'];
+    }
+    $date = valid_date_string($body['date'] ?? today_string());
+    if ($date === null) {
+        return ['error' => 'Tanggal biaya kendaraan tidak valid.'];
+    }
+    $time = normalize_time($body['time'] ?? '');
+    if ($time === null) {
+        return ['error' => 'Waktu biaya kendaraan tidak valid.'];
+    }
+    $categoryId = null;
+    if (isset($body['categoryId']) && $body['categoryId'] !== '' && $body['categoryId'] !== null) {
+        $categoryId = require_int($body['categoryId'], 1, PHP_INT_MAX);
+        $check = $pdo->prepare('SELECT id FROM categories WHERE id = ? AND user_id = ?');
+        $check->execute([$categoryId, $userId]);
+        if ($check->fetchColumn() === false) {
+            return ['error' => 'Kategori tidak ditemukan.'];
+        }
+    }
+
+    $odometer = null;
+    if (isset($body['odometer']) && $body['odometer'] !== '' && $body['odometer'] !== null) {
+        $odometer = require_int($body['odometer'], 0, 100000000);
+        if ($odometer === null) {
+            return ['error' => 'Odometer tidak valid.'];
+        }
+    }
+    $liters = null;
+    if (isset($body['liters']) && $body['liters'] !== '' && $body['liters'] !== null) {
+        if (!is_numeric($body['liters']) || (float) $body['liters'] < 0 || (float) $body['liters'] > 10000) {
+            return ['error' => 'Jumlah liter tidak valid.'];
+        }
+        $liters = round((float) $body['liters'], 2);
+    }
+    if ($expenseType === 'fuel') {
+        if ($odometer === null || $liters === null || $liters <= 0) {
+            return ['error' => 'Odometer dan jumlah liter wajib diisi untuk bahan bakar.'];
+        }
+    }
+    $fullTank = bool_value($body['fullTank'] ?? true);
+    if ($fullTank === null) {
+        $fullTank = true;
+    }
+
+    return [
+        'data' => [
+            'amount' => $amount,
+            'expenseType' => $expenseType,
+            'date' => $date,
+            'time' => $time,
+            'categoryId' => $categoryId,
+            'odometer' => $odometer,
+            'liters' => $liters,
+            'fullTank' => $fullTank,
+            'note' => cut(trim((string) ($body['note'] ?? '')), 200),
+        ],
+    ];
+}
 
 function csv_export_data(PDO $pdo, int $userId): array
 {
@@ -1135,20 +1613,41 @@ try {
     if ($route === 'settings' && $method === 'PUT') {
         $user = require_auth();
         $body = json_body();
-        $startDay = valid_fiscal_day($body['fiscalStartDay'] ?? null);
-        if ($startDay === null) {
-            respond(['error' => 'Tanggal mulai periode harus antara 1 dan 31.'], 400);
+        $current = feature_settings($user['id']);
+        $startDay = $current['fiscalStartDay'];
+        $budgetEnabled = $current['budgetEnabled'];
+        $vehicleEnabled = $current['vehicleEnabled'];
+
+        if (array_key_exists('fiscalStartDay', $body)) {
+            $startDay = valid_fiscal_day($body['fiscalStartDay']);
+            if ($startDay === null) {
+                respond(['error' => 'Tanggal mulai periode harus antara 1 dan 31.'], 400);
+            }
+        }
+        if (array_key_exists('budgetEnabled', $body)) {
+            $budgetEnabled = bool_value($body['budgetEnabled']);
+            if ($budgetEnabled === null) {
+                respond(['error' => 'Nilai fitur anggaran tidak valid.'], 400);
+            }
+        }
+        if (array_key_exists('vehicleEnabled', $body)) {
+            $vehicleEnabled = bool_value($body['vehicleEnabled']);
+            if ($vehicleEnabled === null) {
+                respond(['error' => 'Nilai fitur kendaraan tidak valid.'], 400);
+            }
         }
 
         $pdo = db();
         $stmt = $pdo->prepare(
-            'INSERT INTO user_settings (user_id, fiscal_start_day, updated_at)
-             VALUES (?, ?, datetime(\'now\'))
+            'INSERT INTO user_settings (user_id, fiscal_start_day, budget_enabled, vehicle_enabled, updated_at)
+             VALUES (?, ?, ?, ?, datetime(\'now\'))
              ON CONFLICT (user_id) DO UPDATE SET
                fiscal_start_day = excluded.fiscal_start_day,
+               budget_enabled = excluded.budget_enabled,
+               vehicle_enabled = excluded.vehicle_enabled,
                updated_at = excluded.updated_at'
         );
-        $stmt->execute([$user['id'], $startDay]);
+        $stmt->execute([$user['id'], $startDay, $budgetEnabled ? 1 : 0, $vehicleEnabled ? 1 : 0]);
 
         respond(settings_payload($user['id']));
     }
@@ -1175,9 +1674,11 @@ try {
 
         $txStmt = $pdo->prepare(
             'SELECT t.id, t.type, t.amount, t.note, t.date, t.time, t.category_id,
-                    c.name AS category_name, c.icon, c.color
+                    t.vehicle_id, t.vehicle_expense_type, t.odometer, t.liters, t.full_tank,
+                    v.name AS vehicle_name, c.name AS category_name, c.icon, c.color
                FROM transactions t
                LEFT JOIN categories c ON c.id = t.category_id
+               LEFT JOIN vehicles v ON v.id = t.vehicle_id
               WHERE t.user_id = ?
               ORDER BY t.date ASC, t.id ASC'
         );
@@ -1269,9 +1770,11 @@ try {
 
         $stmt = $pdo->prepare(
             'SELECT t.id, t.type, t.amount, t.note, t.date, t.time, t.category_id,
-                    c.name AS category_name, c.icon, c.color
+                    t.vehicle_id, t.vehicle_expense_type, t.odometer, t.liters, t.full_tank,
+                    v.name AS vehicle_name, c.name AS category_name, c.icon, c.color
                FROM transactions t
                LEFT JOIN categories c ON c.id = t.category_id
+               LEFT JOIN vehicles v ON v.id = t.vehicle_id
               WHERE t.user_id = ?
               ORDER BY t.date DESC, t.id DESC
               LIMIT 5'
@@ -1405,9 +1908,11 @@ try {
         }
 
         $sql = 'SELECT t.id, t.type, t.amount, t.note, t.date, t.time, t.category_id,
-                       c.name AS category_name, c.icon, c.color
+                       t.vehicle_id, t.vehicle_expense_type, t.odometer, t.liters, t.full_tank,
+                       v.name AS vehicle_name, c.name AS category_name, c.icon, c.color
                   FROM transactions t
                   LEFT JOIN categories c ON c.id = t.category_id
+                  LEFT JOIN vehicles v ON v.id = t.vehicle_id
                  WHERE ' . implode(' AND ', $where) . '
                  ORDER BY t.date DESC, t.id DESC';
         $stmt = $pdo->prepare($sql);
@@ -1509,10 +2014,14 @@ try {
         $note = cut(trim((string) ($body['note'] ?? '')), 200);
 
         $pdo = db();
-        $existing = $pdo->prepare('SELECT id FROM transactions WHERE id = ? AND user_id = ?');
+        $existing = $pdo->prepare('SELECT vehicle_id FROM transactions WHERE id = ? AND user_id = ?');
         $existing->execute([$id, $user['id']]);
-        if ($existing->fetchColumn() === false) {
+        $existingRow = $existing->fetch();
+        if ($existingRow === false) {
             respond(['error' => 'Transaksi tidak ditemukan.'], 404);
+        }
+        if ($existingRow['vehicle_id'] !== null && $type !== 'expense') {
+            respond(['error' => 'Biaya kendaraan harus berupa pengeluaran.'], 400);
         }
 
         $categoryId = null;
@@ -1550,6 +2059,203 @@ try {
             respond(['error' => 'Transaksi tidak ditemukan.'], 404);
         }
         respond(['ok' => true]);
+    }
+
+    if ($route === 'vehicles' && $method === 'GET') {
+        $user = require_auth();
+        $pdo = db();
+        $stmt = $pdo->prepare('SELECT * FROM vehicles WHERE user_id = ? ORDER BY created_at, id');
+        $stmt->execute([$user['id']]);
+        $vehicles = array_map(
+            static fn (array $row): array => vehicle_payload($pdo, (int) $user['id'], vehicle_row($row)),
+            $stmt->fetchAll()
+        );
+        respond(['vehicles' => $vehicles]);
+    }
+
+    if ($route === 'vehicles' && $method === 'POST') {
+        $user = require_auth();
+        $body = json_body();
+        $input = vehicle_payload_from_input($body);
+        if (isset($input['error'])) {
+            respond(['error' => $input['error']], 400);
+        }
+        $data = $input['data'];
+        $pdo = db();
+        $stmt = $pdo->prepare(
+            'INSERT INTO vehicles
+                (user_id, name, kind, plate, fuel_type, tank_size, odometer_start,
+                 oil_interval_km, oil_interval_months, insurance_expiry, tax_expiry)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([
+            $user['id'],
+            $data['name'],
+            $data['kind'],
+            $data['plate'],
+            $data['fuelType'],
+            $data['tankSize'],
+            $data['odometerStart'],
+            $data['oilIntervalKm'],
+            $data['oilIntervalMonths'],
+            $data['insuranceExpiry'],
+            $data['taxExpiry'],
+        ]);
+        $vehicle = vehicle_find($pdo, (int) $user['id'], (int) $pdo->lastInsertId());
+        respond(['vehicle' => vehicle_payload($pdo, (int) $user['id'], $vehicle)], 201);
+    }
+
+    if (preg_match('#^vehicles/(\d+)$#', $route, $matches)) {
+        $user = require_auth();
+        $pdo = db();
+        $vehicleId = (int) $matches[1];
+        $vehicle = vehicle_find($pdo, (int) $user['id'], $vehicleId);
+        if ($vehicle === null) {
+            respond(['error' => 'Kendaraan tidak ditemukan.'], 404);
+        }
+
+        if ($method === 'GET') {
+            respond(['vehicle' => vehicle_payload($pdo, (int) $user['id'], $vehicle)]);
+        }
+
+        if ($method === 'PUT') {
+            $body = json_body();
+            $input = vehicle_payload_from_input($body, $vehicle);
+            if (isset($input['error'])) {
+                respond(['error' => $input['error']], 400);
+            }
+            $data = $input['data'];
+            $stmt = $pdo->prepare(
+                'UPDATE vehicles
+                    SET name = ?, kind = ?, plate = ?, fuel_type = ?, tank_size = ?,
+                        odometer_start = ?, oil_interval_km = ?, oil_interval_months = ?,
+                        insurance_expiry = ?, tax_expiry = ?
+                  WHERE id = ? AND user_id = ?'
+            );
+            $stmt->execute([
+                $data['name'],
+                $data['kind'],
+                $data['plate'],
+                $data['fuelType'],
+                $data['tankSize'],
+                $data['odometerStart'],
+                $data['oilIntervalKm'],
+                $data['oilIntervalMonths'],
+                $data['insuranceExpiry'],
+                $data['taxExpiry'],
+                $vehicleId,
+                $user['id'],
+            ]);
+            $vehicle = vehicle_find($pdo, (int) $user['id'], $vehicleId);
+            respond(['vehicle' => vehicle_payload($pdo, (int) $user['id'], $vehicle)]);
+        }
+
+        if ($method === 'DELETE') {
+            $pdo->beginTransaction();
+            try {
+                $stmt = $pdo->prepare('DELETE FROM transactions WHERE vehicle_id = ? AND user_id = ?');
+                $stmt->execute([$vehicleId, $user['id']]);
+                $stmt = $pdo->prepare('DELETE FROM vehicles WHERE id = ? AND user_id = ?');
+                $stmt->execute([$vehicleId, $user['id']]);
+                $pdo->commit();
+            } catch (Throwable $err) {
+                $pdo->rollBack();
+                throw $err;
+            }
+            respond(['ok' => true]);
+        }
+    }
+
+    if (preg_match('#^vehicles/(\d+)/expenses$#', $route, $matches) && $method === 'POST') {
+        $user = require_auth();
+        $pdo = db();
+        $vehicleId = (int) $matches[1];
+        $vehicle = vehicle_find($pdo, (int) $user['id'], $vehicleId);
+        if ($vehicle === null) {
+            respond(['error' => 'Kendaraan tidak ditemukan.'], 404);
+        }
+
+        $body = json_body();
+        $input = vehicle_expense_payload_from_input($pdo, (int) $user['id'], $body);
+        if (isset($input['error'])) {
+            respond(['error' => $input['error']], 400);
+        }
+        $data = $input['data'];
+
+        $stmt = $pdo->prepare(
+            'INSERT INTO transactions
+                (user_id, category_id, type, amount, note, date, time,
+                 vehicle_id, vehicle_expense_type, odometer, liters, full_tank)
+             VALUES (?, ?, \'expense\', ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([
+            $user['id'],
+            $data['categoryId'],
+            $data['amount'],
+            $data['note'],
+            $data['date'],
+            $data['time'],
+            $vehicleId,
+            $data['expenseType'],
+            $data['odometer'],
+            $data['liters'],
+            $data['fullTank'] ? 1 : 0,
+        ]);
+        $expense = fetch_transaction($pdo, (int) $user['id'], (int) $pdo->lastInsertId());
+        respond([
+            'expense' => $expense,
+            'vehicle' => vehicle_payload($pdo, (int) $user['id'], $vehicle),
+        ], 201);
+    }
+
+    if (preg_match('#^vehicles/(\d+)/expenses/(\d+)$#', $route, $matches) && $method === 'PUT') {
+        $user = require_auth();
+        $pdo = db();
+        $vehicleId = (int) $matches[1];
+        $expenseId = (int) $matches[2];
+        $vehicle = vehicle_find($pdo, (int) $user['id'], $vehicleId);
+        if ($vehicle === null) {
+            respond(['error' => 'Kendaraan tidak ditemukan.'], 404);
+        }
+        $check = $pdo->prepare(
+            'SELECT id FROM transactions WHERE id = ? AND user_id = ? AND vehicle_id = ?'
+        );
+        $check->execute([$expenseId, $user['id'], $vehicleId]);
+        if ($check->fetchColumn() === false) {
+            respond(['error' => 'Biaya kendaraan tidak ditemukan.'], 404);
+        }
+
+        $body = json_body();
+        $input = vehicle_expense_payload_from_input($pdo, (int) $user['id'], $body);
+        if (isset($input['error'])) {
+            respond(['error' => $input['error']], 400);
+        }
+        $data = $input['data'];
+        $stmt = $pdo->prepare(
+            'UPDATE transactions
+                SET category_id = ?, amount = ?, note = ?, date = ?, time = ?,
+                    vehicle_expense_type = ?, odometer = ?, liters = ?, full_tank = ?
+              WHERE id = ? AND user_id = ? AND vehicle_id = ?'
+        );
+        $stmt->execute([
+            $data['categoryId'],
+            $data['amount'],
+            $data['note'],
+            $data['date'],
+            $data['time'],
+            $data['expenseType'],
+            $data['odometer'],
+            $data['liters'],
+            $data['fullTank'] ? 1 : 0,
+            $expenseId,
+            $user['id'],
+            $vehicleId,
+        ]);
+        $expense = fetch_transaction($pdo, (int) $user['id'], $expenseId);
+        respond([
+            'expense' => $expense,
+            'vehicle' => vehicle_payload($pdo, (int) $user['id'], $vehicle),
+        ]);
     }
 
     if ($route === 'categories' && $method === 'GET') {

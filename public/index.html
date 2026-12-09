@@ -14,7 +14,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Red+Hat+Mono:wght@500;600&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
   <link rel="stylesheet" href="assets/fontawesome/css/all.min.css?v=7.3.1">
-  <link rel="stylesheet" href="css/tailwind.css?v=20261208d">
+  <link rel="stylesheet" href="css/tailwind.css?v=20261209a">
 </head>
 <body>
   <div id="boot" class="min-h-screen flex items-center justify-center text-light-on-surface-variant">
@@ -48,7 +48,7 @@
                 <span>Riwayat transaksi</span>
               </a>
             </li>
-            <li>
+            <li data-feature="budget">
               <a data-nav="anggaran" href="#/anggaran" class="flex items-center gap-3 px-4 py-2.5 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
                 <span class="material-symbols-outlined text-[20px]" aria-hidden="true">pie_chart</span>
                 <span>Anggaran kategori</span>
@@ -58,6 +58,12 @@
               <a data-nav="grafik" href="#/grafik" class="flex items-center gap-3 px-4 py-2.5 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
                 <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bar_chart</span>
                 <span>Grafik bulanan</span>
+              </a>
+            </li>
+            <li data-feature="vehicle" class="hidden">
+              <a data-nav="kendaraan" href="#/kendaraan" class="flex items-center gap-3 px-4 py-2.5 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">directions_car</span>
+                <span>Kendaraan</span>
               </a>
             </li>
             <li>
@@ -114,13 +120,17 @@
         <span class="material-symbols-outlined text-[22px]" aria-hidden="true">receipt_long</span>
         <span class="font-label text-label-sm">Riwayat</span>
       </a>
-      <a data-nav="anggaran" href="#/anggaran" class="flex-1 flex flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
+      <a data-nav="anggaran" data-feature="budget" href="#/anggaran" class="flex-1 flex flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
         <span class="material-symbols-outlined text-[22px]" aria-hidden="true">pie_chart</span>
         <span class="font-label text-label-sm">Anggaran</span>
       </a>
       <a data-nav="grafik" href="#/grafik" class="flex-1 flex flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
         <span class="material-symbols-outlined text-[22px]" aria-hidden="true">bar_chart</span>
         <span class="font-label text-label-sm">Grafik</span>
+      </a>
+      <a data-nav="kendaraan" data-feature="vehicle" href="#/kendaraan" class="hidden flex flex-1 flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">directions_car</span>
+        <span class="font-label text-label-sm">Kendaraan</span>
       </a>
       <a data-nav="pengaturan" href="#/pengaturan" class="flex-1 flex flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
         <span class="material-symbols-outlined text-[22px]" aria-hidden="true">settings</span>
@@ -132,7 +142,7 @@
   <div id="toast-root" class="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 pointer-events-none"></div>
   <div id="modal-root"></div>
 
-  <script src="js/api.js?v=20261208d"></script>
-  <script src="js/app.js?v=20261208d"></script>
+  <script src="js/api.js?v=20261209a"></script>
+  <script src="js/app.js?v=20261209a"></script>
 </body>
 </html>
