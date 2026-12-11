@@ -12,9 +12,22 @@ aplikasi Android [UangKu Mobile](https://github.com/arifnurrohim/uangku-mobile).
 - Riwayat dengan pencarian, filter, edit, dan hapus.
 - Grafik 6/12 bulan dan proporsi pengeluaran per kategori.
 - Ekspor/impor CSV.
-- Tema terang/gelap.
+- Bahasa antarmuka Indonesia/English dan tema terang/gelap/Catppuccin Mocha
+  dengan aksen Lavender.
+- Kolom waktu transaksi baru dapat disembunyikan dari pengaturan.
+- Posisi tombol tambah transaksi dapat dipilih: header, floating kanan, atau
+  floating kiri.
+- Logout dilakukan dari halaman Pengaturan dengan konfirmasi.
+- Halaman Pengaturan ringkas; kategori dikelola lewat dialog, bukan daftar
+  panjang di halaman.
 - Modul anggaran opsional yang dapat dinonaktifkan dari pengaturan.
-- Modul kendaraan opsional: BBM, konsumsi, servis, oli, asuransi, dan pajak.
+- Modul kendaraan opsional: BBM, konsumsi, servis, ganti oli, dan biaya lain.
+- Penghubung kategori ke kendaraan; transaksi baru pada kategori terhubung
+  dapat mencatat tipe biaya, odometer, liter, dan level tangki.
+- Ikon kategori mendukung ikon dasar dan emoji lokal tanpa dependensi layanan
+  eksternal.
+- Impor CSV kendaraan lengkap dengan odometer, liter, level tangki, dan
+  pembuatan kendaraan otomatis.
 - Akun demo per perangkat dan autentikasi token untuk aplikasi Android.
 - API sinkronisasi `GET sync` untuk mobile offline-first.
 

@@ -22,9 +22,21 @@ HTML + Tailwind + JavaScript murni yang sudah dikompilasi.
 - **Fitur opsional**: modul **anggaran** dan **kendaraan** dapat diaktifkan atau
   dinonaktifkan dari halaman Pengaturan. Navigasi dan halaman terkait otomatis
   mengikuti preferensi tersebut.
-- **Kendaraan**: catat BBM, konsumsi L/100km, servis, ganti oli, asuransi, pajak,
-  dan biaya lain. Tersedia ringkasan biaya, riwayat BBM, serta pengingat servis
-  berdasarkan kilometer dan tanggal.
+- **Waktu transaksi opsional**: kolom waktu pada form transaksi baru dapat
+  disembunyikan (default nonaktif). Form edit tetap menampilkan waktu.
+- **Bahasa antarmuka**: pilih **Indonesia** atau **English** di Pengaturan.
+  Preferensi tersimpan per pengguna; nama bulan, hari, dan label tanggal ikut
+  berubah.
+- **Posisi tombol tambah**: pilih header, floating kanan, atau floating kiri
+  dari Pengaturan. Tombol floating tetap berada di atas navigasi bawah mobile.
+- **Logout**: tombol keluar hanya tersedia di halaman Pengaturan dan memakai
+  dialog konfirmasi Ya/Tidak.
+- **Pengaturan ringkas**: daftar kategori tidak ditampilkan penuh di halaman.
+  Gunakan tombol **Kelola kategori** untuk membuka dialog edit/hapus/tambah
+  kategori.
+- **Kendaraan**: catat BBM, konsumsi L/100km, servis, ganti oli, dan biaya lain.
+  Tersedia ringkasan biaya, riwayat BBM, serta pengingat oli berdasarkan kilometer
+  dan tanggal.
 - **Tema terang/gelap** dengan preferensi tersimpan di `localStorage` per perangkat
   (default terang). Semua halaman memakai warna semantik yang sama.
 - **CRUD kategori** (tambah, ubah nama/ikon/warna, hapus) dengan konfirmasi.
@@ -170,7 +182,7 @@ atur **Reverse Proxy** di Control Panel, lalu arahkan ke port Web Service terseb
    (Purge Everything), minimal untuk `/js/*`, `/css/*`, dan `/login.html`.
 4. Buka situs, lalu **hard reload**: `Ctrl+Shift+R` (desktop) atau hapus data situs
    di browser mobile.
-5. File HTML versi ini memakai `?v=20261208d` pada CSS/JS dan `?v=7.3.1` pada
+5. File HTML versi ini memakai `?v=20261211f` pada CSS/JS dan `?v=7.3.1` pada
    Font Awesome untuk membantu menghindari cache lama. Jika mengubah file JS/CSS
    lagi, naikkan nilai `v`.
 
@@ -247,7 +259,21 @@ POST ?r=vehicles/1/expenses
 PUT ?r=vehicles/1/expenses/6
 ```
 
+`GET/PUT ?r=settings` juga menerima `transactionTimeEnabled` (boolean),
+`language` (`id` atau `en`), dan `addButtonPosition` (`header`, `right`, atau
+`left`). Nilai yang tidak valid ditolak dengan HTTP 400.
+
+Kategori dapat dihubungkan ke kendaraan lewat `POST ?r=categories` atau
+`PUT ?r=categories/1` dengan field `vehicleId`. Kirim `vehicleId: null` untuk
+melepas hubungan. Saat kategori sudah terhubung, `POST ?r=transactions` menerima
+field tambahan `vehicleExpenseType`, `odometer`, `liters`, `fuelLevelPercent`,
+dan `fullTank`; kendaraan mengikuti kategori tersebut.
+
 Impor CSV memakai `POST ?r=transactions/import` dengan body JSON `{ "csv": "..." }`.
+Kolom dasar yang wajib: `Tanggal`, `Jenis`, `Nominal`. Kolom kendaraan opsional:
+`Kendaraan`, `JenisKendaraan`, `TipeBiaya`, `Odometer`, `Liter`, `LevelTangki`,
+`FullTank`, `Tangki`, `OdometerAwal`, `IntervalOliKm`, dan `IntervalOliBulan`.
+Kendaraan baru otomatis dibuat dari kolom metadata.
 
 ## API aplikasi Android (token)
 
@@ -292,7 +318,7 @@ Pastikan `public/.htaccess` tetap meneruskan header `Authorization`.
 | Ingin demo tidak reset | Ubah `demo_ttl_seconds()` di `public/api/index.php` menjadi durasi lebih panjang (maksimal 168 jam pada implementasi ini). |
 | `api.demo is not a function` | `js/api.js` lama masih di-cache browser atau Cloudflare. Upload file terbaru, hard reload, lalu purge cache Cloudflare. |
 | Ikon Font Awesome tidak tampil | Pastikan folder `public/assets/fontawesome/` ikut ter-upload (CSS + `webfonts/*.woff2`). Cek URL `/assets/fontawesome/css/all.min.css`. |
-| Impor CSV ditolak | Baca pesan baris yang error. Wajib ada kolom Tanggal, Jenis, Nominal; tanggal `YYYY-MM-DD`; waktu `HH:MM`; jenis Pemasukan/Pengeluaran. |
+| Impor CSV ditolak | Baca pesan baris yang error. Wajib ada kolom Tanggal, Jenis, Nominal; tanggal `YYYY-MM-DD`; waktu `HH:MM`; jenis Pemasukan/Pengeluaran. Untuk baris kendaraan, isi `Kendaraan`, `TipeBiaya`, dan untuk BBM isi `Odometer`, `Liter`, serta `LevelTangki`. |
 
 ## Pengembangan lokal (opsional)
 

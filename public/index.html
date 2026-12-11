@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#00367A">
   <title>UangKu — Pencatat Pengeluaran</title>
   <script>
-    try { if (localStorage.getItem('uangku-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
+    try { const theme = localStorage.getItem('uangku-theme'); if (theme === 'dark' || theme === 'catppuccin') document.documentElement.classList.add('dark'); if (theme === 'catppuccin') document.documentElement.classList.add('catppuccin'); } catch (e) {}
   </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%2300367A'/%3E%3Ctext x='50' y='68' font-size='52' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'%3ERp%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -14,13 +14,13 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Red+Hat+Mono:wght@500;600&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
   <link rel="stylesheet" href="assets/fontawesome/css/all.min.css?v=7.3.1">
-  <link rel="stylesheet" href="css/tailwind.css?v=20261209a">
+  <link rel="stylesheet" href="css/tailwind.css?v=20261211f">
 </head>
 <body>
   <div id="boot" class="min-h-screen flex items-center justify-center text-light-on-surface-variant">
     <div class="flex flex-col items-center gap-3">
       <div class="w-10 h-10 rounded-full border-2 border-light-outline-variant border-t-light-primary animate-spin"></div>
-      <span class="font-body text-body-md">Memuat UangKu…</span>
+      <span class="font-body text-body-md" data-i18n="Memuat UangKu…">Memuat UangKu…</span>
     </div>
   </div>
 
@@ -34,42 +34,42 @@
           <span class="font-headline text-headline-md text-light-on-surface">UangKu</span>
         </div>
 
-        <nav aria-label="Navigasi utama">
+        <nav aria-label="Navigasi utama" data-i18n-aria="Navigasi utama">
           <ul class="flex flex-col gap-1.5">
             <li>
               <a data-nav="ringkasan" href="#/ringkasan" class="flex items-center gap-3 px-4 py-2.5 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
                 <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
-                <span>Ringkasan</span>
+                <span data-i18n="Ringkasan">Ringkasan</span>
               </a>
             </li>
             <li>
               <a data-nav="transaksi" href="#/transaksi" class="flex items-center gap-3 px-4 py-2.5 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
                 <span class="material-symbols-outlined text-[20px]" aria-hidden="true">receipt_long</span>
-                <span>Riwayat transaksi</span>
+                <span data-i18n="Riwayat transaksi">Riwayat transaksi</span>
               </a>
             </li>
             <li data-feature="budget">
               <a data-nav="anggaran" href="#/anggaran" class="flex items-center gap-3 px-4 py-2.5 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
                 <span class="material-symbols-outlined text-[20px]" aria-hidden="true">pie_chart</span>
-                <span>Anggaran kategori</span>
+                <span data-i18n="Anggaran kategori">Anggaran kategori</span>
               </a>
             </li>
             <li>
               <a data-nav="grafik" href="#/grafik" class="flex items-center gap-3 px-4 py-2.5 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
                 <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bar_chart</span>
-                <span>Grafik bulanan</span>
+                <span data-i18n="Grafik bulanan">Grafik bulanan</span>
               </a>
             </li>
             <li data-feature="vehicle" class="hidden">
               <a data-nav="kendaraan" href="#/kendaraan" class="flex items-center gap-3 px-4 py-2.5 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
                 <span class="material-symbols-outlined text-[20px]" aria-hidden="true">directions_car</span>
-                <span>Kendaraan</span>
+                <span data-i18n="Kendaraan">Kendaraan</span>
               </a>
             </li>
             <li>
               <a data-nav="pengaturan" href="#/pengaturan" class="flex items-center gap-3 px-4 py-2.5 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
                 <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
-                <span>Pengaturan</span>
+                <span data-i18n="Pengaturan">Pengaturan</span>
               </a>
             </li>
           </ul>
@@ -81,13 +81,9 @@
           <div id="user-initial" class="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg shrink-0">?</div>
           <div class="flex flex-col min-w-0">
             <span id="user-name" class="font-title text-label-lg text-light-on-surface truncate">…</span>
-            <span class="font-body text-label-sm text-light-on-surface-variant truncate">Keuangan pribadi</span>
+            <span class="font-body text-label-sm text-light-on-surface-variant truncate" data-i18n="Keuangan pribadi">Keuangan pribadi</span>
           </div>
         </div>
-        <button id="logout-btn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-md transition-colors">
-          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
-          <span>Keluar</span>
-        </button>
       </div>
     </aside>
 
@@ -98,43 +94,45 @@
           <h1 id="header-title" class="font-headline text-headline-md sm:text-headline-lg text-light-on-surface truncate">…</h1>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <button id="logout-btn-mobile" type="button" title="Keluar" class="lg:hidden inline-flex items-center justify-center w-11 h-11 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low transition-colors">
-            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
-          </button>
           <a id="header-add" href="#/catat" class="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-3 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2">
             <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
-            <span class="hidden sm:inline">Catat pengeluaran</span>
+            <span class="hidden sm:inline" data-i18n="Catat pengeluaran">Catat pengeluaran</span>
           </a>
         </div>
       </header>
 
+      <a id="floating-add" href="#/catat" class="floating-add hidden items-center justify-center gap-2 px-5 py-3.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2" aria-label="Catat pengeluaran" data-i18n-aria="Catat pengeluaran">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">add</span>
+        <span class="hidden sm:inline" data-i18n="Catat pengeluaran">Catat pengeluaran</span>
+      </a>
+
       <main id="view" class="p-4 sm:p-8 max-w-6xl w-full mx-auto flex flex-col gap-gutter-lg"></main>
     </div>
 
-    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-light-surface-container-lowest border-t border-light-outline-variant/60 flex items-stretch" aria-label="Navigasi bawah">
+    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-light-surface-container-lowest border-t border-light-outline-variant/60 flex items-stretch" aria-label="Navigasi bawah" data-i18n-aria="Navigasi bawah">
       <a data-nav="ringkasan" href="#/ringkasan" class="flex-1 flex flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
         <span class="material-symbols-outlined text-[22px]" aria-hidden="true">dashboard</span>
-        <span class="font-label text-label-sm">Ringkasan</span>
+        <span class="font-label text-label-sm" data-i18n="Ringkasan">Ringkasan</span>
       </a>
       <a data-nav="transaksi" href="#/transaksi" class="flex-1 flex flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
         <span class="material-symbols-outlined text-[22px]" aria-hidden="true">receipt_long</span>
-        <span class="font-label text-label-sm">Riwayat</span>
+        <span class="font-label text-label-sm" data-i18n="Riwayat">Riwayat</span>
       </a>
       <a data-nav="anggaran" data-feature="budget" href="#/anggaran" class="flex-1 flex flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
         <span class="material-symbols-outlined text-[22px]" aria-hidden="true">pie_chart</span>
-        <span class="font-label text-label-sm">Anggaran</span>
+        <span class="font-label text-label-sm" data-i18n="Anggaran">Anggaran</span>
       </a>
       <a data-nav="grafik" href="#/grafik" class="flex-1 flex flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
         <span class="material-symbols-outlined text-[22px]" aria-hidden="true">bar_chart</span>
-        <span class="font-label text-label-sm">Grafik</span>
+        <span class="font-label text-label-sm" data-i18n="Grafik">Grafik</span>
       </a>
       <a data-nav="kendaraan" data-feature="vehicle" href="#/kendaraan" class="hidden flex flex-1 flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
         <span class="material-symbols-outlined text-[22px]" aria-hidden="true">directions_car</span>
-        <span class="font-label text-label-sm">Kendaraan</span>
+        <span class="font-label text-label-sm" data-i18n="Kendaraan">Kendaraan</span>
       </a>
       <a data-nav="pengaturan" href="#/pengaturan" class="flex-1 flex flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
         <span class="material-symbols-outlined text-[22px]" aria-hidden="true">settings</span>
-        <span class="font-label text-label-sm">Atur</span>
+        <span class="font-label text-label-sm" data-i18n="Atur">Atur</span>
       </a>
     </nav>
   </div>
@@ -142,7 +140,7 @@
   <div id="toast-root" class="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 pointer-events-none"></div>
   <div id="modal-root"></div>
 
-  <script src="js/api.js?v=20261209a"></script>
-  <script src="js/app.js?v=20261209a"></script>
+  <script src="js/api.js?v=20261211f"></script>
+  <script src="js/app.js?v=20261211f"></script>
 </body>
 </html>
