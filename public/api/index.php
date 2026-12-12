@@ -164,7 +164,7 @@ function normalize_add_button_position($value): ?string
 
 function feature_settings(int $userId): array
 {
-    $stmt = db()->prepare(
+    $stmt = account_db($userId)->prepare(
         'SELECT fiscal_start_day, budget_enabled, vehicle_enabled,
                 transaction_time_enabled, language, add_button_position
            FROM user_settings WHERE user_id = ?'
@@ -174,11 +174,11 @@ function feature_settings(int $userId): array
     if ($row === false) {
         return [
             'fiscalStartDay' => 1,
-            'budgetEnabled' => true,
+            'budgetEnabled' => false,
             'vehicleEnabled' => false,
             'transactionTimeEnabled' => false,
             'language' => 'id',
-            'addButtonPosition' => 'header',
+            'addButtonPosition' => 'right',
         ];
     }
 
@@ -188,7 +188,7 @@ function feature_settings(int $userId): array
         'vehicleEnabled' => (bool) ((int) $row['vehicle_enabled']),
         'transactionTimeEnabled' => (bool) ((int) $row['transaction_time_enabled']),
         'language' => normalize_language($row['language'] ?? 'id') ?? 'id',
-        'addButtonPosition' => normalize_add_button_position($row['add_button_position'] ?? 'header') ?? 'header',
+        'addButtonPosition' => normalize_add_button_position($row['add_button_position'] ?? 'right') ?? 'right',
     ];
 }
 
@@ -327,6 +327,137 @@ function period_range_label(string $period, int $startDay): string
     return $startLabel . ' – ' . $endLabel;
 }
 
+function central_db_file(): string
+{
+    return data_dir() . '/uangku.db';
+}
+
+function accounts_dir(): string
+{
+    $dir = data_dir() . '/accounts';
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+        respond(['error' => 'Folder data/accounts tidak dapat dibuat. Periksa izin folder data/.'], 500);
+    }
+    return $dir;
+}
+
+function safe_account_username(string $username): string
+{
+    $safe = strtolower(trim($username));
+    $safe = preg_replace('/[^a-z0-9._-]+/', '_', $safe) ?? '';
+    $safe = trim($safe, '._-');
+    if ($safe === '') {
+        $safe = 'user';
+    }
+    return substr($safe, 0, 40);
+}
+
+function account_db_path(int $userId, string $username): string
+{
+    return accounts_dir() . '/' . $userId . '_' . safe_account_username($username) . '.db';
+}
+
+function close_account_connections(): void
+{
+    $GLOBALS['uangku_account_connections'] = [];
+}
+
+function open_account_db(int $userId, string $username): PDO
+{
+    if (!isset($GLOBALS['uangku_account_connections']) || !is_array($GLOBALS['uangku_account_connections'])) {
+        $GLOBALS['uangku_account_connections'] = [];
+    }
+    $path = account_db_path($userId, $username);
+    if (isset($GLOBALS['uangku_account_connections'][$path]) && $GLOBALS['uangku_account_connections'][$path] instanceof PDO) {
+        return $GLOBALS['uangku_account_connections'][$path];
+    }
+
+    try {
+        $pdo = new PDO('sqlite:' . $path);
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $pdo->exec('PRAGMA journal_mode = WAL');
+        $pdo->exec('PRAGMA busy_timeout = 5000');
+        $pdo->exec('PRAGMA foreign_keys = ON');
+    } catch (Throwable $e) {
+        error_log('UangKu account DB error: ' . $e->getMessage());
+        respond(['error' => 'Database akun tidak dapat dibuka. Periksa izin folder data/accounts.'], 500);
+    }
+
+    account_migrate($pdo);
+    $GLOBALS['uangku_account_connections'][$path] = $pdo;
+    return $pdo;
+}
+
+function account_db_for(int $userId, string $username): PDO
+{
+    return open_account_db($userId, $username);
+}
+
+function account_db(int $userId): PDO
+{
+    static $usernames = [];
+    if (!array_key_exists($userId, $usernames)) {
+        $stmt = db()->prepare('SELECT username FROM users WHERE id = ?');
+        $stmt->execute([$userId]);
+        $username = $stmt->fetchColumn();
+        if ($username === false) {
+            respond(['error' => 'Akun tidak ditemukan.'], 404);
+        }
+        $usernames[$userId] = (string) $username;
+    }
+    return open_account_db($userId, $usernames[$userId]);
+}
+
+function account_file_variants(int $userId, string $username): array
+{
+    $base = account_db_path($userId, $username);
+    return [$base, $base . '-wal', $base . '-shm'];
+}
+
+function delete_account_files(int $userId, string $username): void
+{
+    foreach (account_file_variants($userId, $username) as $file) {
+        if (is_file($file)) {
+            @unlink($file);
+        }
+    }
+}
+
+function rename_account_files(int $userId, string $oldUsername, string $newUsername): void
+{
+    $old = account_db_path($userId, $oldUsername);
+    $new = account_db_path($userId, $newUsername);
+    if ($old === $new) {
+        return;
+    }
+    foreach (['', '-wal', '-shm'] as $suffix) {
+        if (!is_file($old . $suffix)) {
+            continue;
+        }
+        if (!@rename($old . $suffix, $new . $suffix)) {
+            throw new RuntimeException('Gagal memindahkan database akun.');
+        }
+    }
+}
+
+function app_meta_get(PDO $pdo, string $key): ?string
+{
+    $stmt = $pdo->prepare('SELECT value FROM app_meta WHERE key = ?');
+    $stmt->execute([$key]);
+    $value = $stmt->fetchColumn();
+    return $value === false ? null : (string) $value;
+}
+
+function app_meta_set(PDO $pdo, string $key, string $value): void
+{
+    $stmt = $pdo->prepare(
+        'INSERT INTO app_meta (key, value) VALUES (?, ?)
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value'
+    );
+    $stmt->execute([$key, $value]);
+}
+
 function db(): PDO
 {
     static $pdo = null;
@@ -342,7 +473,7 @@ function db(): PDO
     }
 
     try {
-        $pdo = new PDO('sqlite:' . $dir . '/uangku.db');
+        $pdo = new PDO('sqlite:' . central_db_file());
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
         $pdo->exec('PRAGMA journal_mode = WAL');
@@ -353,64 +484,22 @@ function db(): PDO
         respond(['error' => 'Database tidak dapat dibuka. Periksa izin folder data/.'], 500);
     }
 
-    migrate($pdo);
+    central_migrate($pdo);
+    migrate_legacy_accounts($pdo);
+    seed_admin_account($pdo);
     return $pdo;
 }
 
-function migrate(PDO $pdo): void
+function central_migrate(PDO $pdo): void
 {
     $statements = [
         'CREATE TABLE IF NOT EXISTS users (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
             username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
             password_hash TEXT NOT NULL,
+            is_admin      INTEGER NOT NULL DEFAULT 0,
             created_at    TEXT NOT NULL DEFAULT (datetime(\'now\'))
         )',
-        'CREATE TABLE IF NOT EXISTS categories (
-            id         INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-            name       TEXT NOT NULL,
-            icon       TEXT NOT NULL DEFAULT \'category\',
-            color      TEXT NOT NULL DEFAULT \'primary\',
-            sort_order INTEGER NOT NULL DEFAULT 0,
-            vehicle_id INTEGER REFERENCES vehicles(id) ON DELETE SET NULL,
-            UNIQUE (user_id, name)
-        )',
-        'CREATE TABLE IF NOT EXISTS transactions (
-            id          INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-            category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
-            type        TEXT NOT NULL CHECK (type IN (\'expense\', \'income\')),
-            amount      INTEGER NOT NULL CHECK (amount > 0),
-            note        TEXT NOT NULL DEFAULT \'\',
-            date        TEXT NOT NULL,
-            created_at  TEXT NOT NULL DEFAULT (datetime(\'now\'))
-        )',
-        'CREATE INDEX IF NOT EXISTS idx_transactions_user_date ON transactions (user_id, date)',
-        'CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions (category_id)',
-        'CREATE TABLE IF NOT EXISTS budgets (
-            id          INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-            category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
-            month       TEXT NOT NULL,
-            amount      INTEGER NOT NULL CHECK (amount >= 0),
-            UNIQUE (user_id, category_id, month)
-        )',
-        'CREATE INDEX IF NOT EXISTS idx_budgets_user_month ON budgets (user_id, month)',
-        'CREATE TABLE IF NOT EXISTS vehicles (
-            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id             INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-            name                TEXT NOT NULL,
-            kind                TEXT NOT NULL DEFAULT \'car\',
-            plate               TEXT NOT NULL DEFAULT \'\',
-            fuel_type           TEXT NOT NULL DEFAULT \'gasoline\',
-            tank_size           REAL NOT NULL DEFAULT 0,
-            odometer_start      INTEGER NOT NULL DEFAULT 0,
-            oil_interval_km     INTEGER NOT NULL DEFAULT 5000,
-            oil_interval_months INTEGER NOT NULL DEFAULT 6,
-            created_at          TEXT NOT NULL DEFAULT (datetime(\'now\'))
-        )',
-        'CREATE INDEX IF NOT EXISTS idx_vehicles_user ON vehicles (user_id)',
         'CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
         'CREATE TABLE IF NOT EXISTS demo_accounts (
             user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -418,16 +507,6 @@ function migrate(PDO $pdo): void
             expires_at INTEGER NOT NULL
         )',
         'CREATE INDEX IF NOT EXISTS idx_demo_accounts_expires ON demo_accounts (expires_at)',
-        'CREATE TABLE IF NOT EXISTS user_settings (
-            user_id                  INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-            fiscal_start_day         INTEGER NOT NULL DEFAULT 1,
-            budget_enabled           INTEGER NOT NULL DEFAULT 1,
-            vehicle_enabled          INTEGER NOT NULL DEFAULT 0,
-            transaction_time_enabled INTEGER NOT NULL DEFAULT 0,
-            language                 TEXT NOT NULL DEFAULT \'id\',
-            add_button_position      TEXT NOT NULL DEFAULT \'header\',
-            updated_at               TEXT NOT NULL DEFAULT (datetime(\'now\'))
-        )',
         'CREATE TABLE IF NOT EXISTS api_tokens (
             id           INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -439,6 +518,93 @@ function migrate(PDO $pdo): void
         )',
         'CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens (user_id)',
         'CREATE INDEX IF NOT EXISTS idx_api_tokens_expires ON api_tokens (expires_at)',
+        'CREATE TABLE IF NOT EXISTS admin_audit_log (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            admin_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            action     TEXT NOT NULL,
+            entity     TEXT NOT NULL DEFAULT \'\',
+            entity_id  INTEGER,
+            detail     TEXT NOT NULL DEFAULT \'\',
+            created_at TEXT NOT NULL DEFAULT (datetime(\'now\'))
+        )',
+        'CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_log (created_at)',
+    ];
+    foreach ($statements as $sql) {
+        $pdo->exec($sql);
+    }
+
+    $userColumns = $pdo->query('PRAGMA table_info(users)')->fetchAll();
+    $userNames = array_map(static fn (array $col): string => (string) $col['name'], $userColumns);
+    if (!in_array('is_admin', $userNames, true)) {
+        $pdo->exec('ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0');
+    }
+}
+
+function account_migrate(PDO $pdo): void
+{
+    $statements = [
+        'CREATE TABLE IF NOT EXISTS vehicles (
+            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id             INTEGER NOT NULL,
+            name                TEXT NOT NULL,
+            kind                TEXT NOT NULL DEFAULT \'car\',
+            plate               TEXT NOT NULL DEFAULT \'\',
+            fuel_type           TEXT NOT NULL DEFAULT \'gasoline\',
+            tank_size           REAL NOT NULL DEFAULT 0,
+            odometer_start      INTEGER NOT NULL DEFAULT 0,
+            oil_interval_km     INTEGER NOT NULL DEFAULT 5000,
+            oil_interval_months INTEGER NOT NULL DEFAULT 6,
+            created_at          TEXT NOT NULL DEFAULT (datetime(\'now\'))
+        )',
+        'CREATE INDEX IF NOT EXISTS idx_vehicles_user ON vehicles (user_id)',
+        'CREATE TABLE IF NOT EXISTS categories (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            name       TEXT NOT NULL,
+            icon       TEXT NOT NULL DEFAULT \'category\',
+            color      TEXT NOT NULL DEFAULT \'primary\',
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            vehicle_id INTEGER REFERENCES vehicles(id) ON DELETE SET NULL,
+            UNIQUE (user_id, name)
+        )',
+        'CREATE TABLE IF NOT EXISTS transactions (
+            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id             INTEGER NOT NULL,
+            category_id         INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+            vehicle_id          INTEGER REFERENCES vehicles(id) ON DELETE SET NULL,
+            vehicle_expense_type TEXT NOT NULL DEFAULT \'\',
+            type                TEXT NOT NULL CHECK (type IN (\'expense\', \'income\')),
+            amount              INTEGER NOT NULL CHECK (amount > 0),
+            note                TEXT NOT NULL DEFAULT \'\',
+            date                TEXT NOT NULL,
+            time                TEXT NOT NULL DEFAULT \'\',
+            odometer            INTEGER,
+            liters              REAL,
+            full_tank           INTEGER NOT NULL DEFAULT 1,
+            fuel_level_percent  REAL,
+            created_at          TEXT NOT NULL DEFAULT (datetime(\'now\'))
+        )',
+        'CREATE INDEX IF NOT EXISTS idx_transactions_user_date ON transactions (user_id, date)',
+        'CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions (category_id)',
+        'CREATE TABLE IF NOT EXISTS budgets (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id     INTEGER NOT NULL,
+            category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+            month       TEXT NOT NULL,
+            amount      INTEGER NOT NULL CHECK (amount >= 0),
+            UNIQUE (user_id, category_id, month)
+        )',
+        'CREATE INDEX IF NOT EXISTS idx_budgets_user_month ON budgets (user_id, month)',
+        'CREATE TABLE IF NOT EXISTS user_settings (
+            user_id                  INTEGER PRIMARY KEY,
+            fiscal_start_day         INTEGER NOT NULL DEFAULT 1,
+            budget_enabled           INTEGER NOT NULL DEFAULT 0,
+            vehicle_enabled          INTEGER NOT NULL DEFAULT 0,
+            transaction_time_enabled INTEGER NOT NULL DEFAULT 0,
+            language                 TEXT NOT NULL DEFAULT \'id\',
+            add_button_position      TEXT NOT NULL DEFAULT \'right\',
+            updated_at               TEXT NOT NULL DEFAULT (datetime(\'now\'))
+        )',
     ];
     foreach ($statements as $sql) {
         $pdo->exec($sql);
@@ -446,20 +612,17 @@ function migrate(PDO $pdo): void
 
     $settingsColumns = $pdo->query('PRAGMA table_info(user_settings)')->fetchAll();
     $settingsNames = array_map(static fn (array $col): string => (string) $col['name'], $settingsColumns);
-    if (!in_array('budget_enabled', $settingsNames, true)) {
-        $pdo->exec('ALTER TABLE user_settings ADD COLUMN budget_enabled INTEGER NOT NULL DEFAULT 1');
-    }
-    if (!in_array('vehicle_enabled', $settingsNames, true)) {
-        $pdo->exec('ALTER TABLE user_settings ADD COLUMN vehicle_enabled INTEGER NOT NULL DEFAULT 0');
-    }
-    if (!in_array('transaction_time_enabled', $settingsNames, true)) {
-        $pdo->exec('ALTER TABLE user_settings ADD COLUMN transaction_time_enabled INTEGER NOT NULL DEFAULT 0');
-    }
-    if (!in_array('language', $settingsNames, true)) {
-        $pdo->exec("ALTER TABLE user_settings ADD COLUMN language TEXT NOT NULL DEFAULT 'id'");
-    }
-    if (!in_array('add_button_position', $settingsNames, true)) {
-        $pdo->exec("ALTER TABLE user_settings ADD COLUMN add_button_position TEXT NOT NULL DEFAULT 'header'");
+    $settingsAdd = [
+        'budget_enabled' => 'INTEGER NOT NULL DEFAULT 0',
+        'vehicle_enabled' => 'INTEGER NOT NULL DEFAULT 0',
+        'transaction_time_enabled' => 'INTEGER NOT NULL DEFAULT 0',
+        'language' => "TEXT NOT NULL DEFAULT 'id'",
+        'add_button_position' => "TEXT NOT NULL DEFAULT 'right'",
+    ];
+    foreach ($settingsAdd as $name => $definition) {
+        if (!in_array($name, $settingsNames, true)) {
+            $pdo->exec("ALTER TABLE user_settings ADD COLUMN $name $definition");
+        }
     }
 
     $categoryColumns = $pdo->query('PRAGMA table_info(categories)')->fetchAll();
@@ -470,27 +633,149 @@ function migrate(PDO $pdo): void
 
     $columns = $pdo->query('PRAGMA table_info(transactions)')->fetchAll();
     $names = array_map(static fn (array $col): string => (string) $col['name'], $columns);
-    if (!in_array('time', $names, true)) {
-        $pdo->exec("ALTER TABLE transactions ADD COLUMN time TEXT NOT NULL DEFAULT ''");
+    $txAdd = [
+        'time' => "TEXT NOT NULL DEFAULT ''",
+        'vehicle_id' => 'INTEGER REFERENCES vehicles(id) ON DELETE SET NULL',
+        'vehicle_expense_type' => "TEXT NOT NULL DEFAULT ''",
+        'odometer' => 'INTEGER',
+        'liters' => 'REAL',
+        'full_tank' => 'INTEGER NOT NULL DEFAULT 1',
+        'fuel_level_percent' => 'REAL',
+    ];
+    foreach ($txAdd as $name => $definition) {
+        if (!in_array($name, $names, true)) {
+            $pdo->exec("ALTER TABLE transactions ADD COLUMN $name $definition");
+        }
     }
-    if (!in_array('vehicle_id', $names, true)) {
-        $pdo->exec('ALTER TABLE transactions ADD COLUMN vehicle_id INTEGER REFERENCES vehicles(id) ON DELETE SET NULL');
+}
+
+function legacy_table_exists(PDO $pdo, string $table): bool
+{
+    $stmt = $pdo->prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?");
+    $stmt->execute([$table]);
+    return $stmt->fetchColumn() !== false;
+}
+
+function copy_legacy_rows(PDO $pdo, PDO $account, string $table, int $userId, array $desiredColumns): void
+{
+    if (!legacy_table_exists($pdo, $table)) {
+        return;
     }
-    if (!in_array('vehicle_expense_type', $names, true)) {
-        $pdo->exec("ALTER TABLE transactions ADD COLUMN vehicle_expense_type TEXT NOT NULL DEFAULT ''");
+    $legacyColumns = array_map(
+        static fn (array $col): string => (string) $col['name'],
+        $pdo->query('PRAGMA table_info(' . $table . ')')->fetchAll()
+    );
+    $columns = array_values(array_intersect($desiredColumns, $legacyColumns));
+    if ($columns === []) {
+        return;
     }
-    if (!in_array('odometer', $names, true)) {
-        $pdo->exec('ALTER TABLE transactions ADD COLUMN odometer INTEGER');
+    if (!in_array('user_id', $columns, true)) {
+        return;
     }
-    if (!in_array('liters', $names, true)) {
-        $pdo->exec('ALTER TABLE transactions ADD COLUMN liters REAL');
+    $quoted = implode(', ', array_map(static fn (string $col): string => '"' . $col . '"', $columns));
+    $sql = 'INSERT OR IGNORE INTO "' . $table . '" (' . $quoted . ')
+            SELECT ' . $quoted . ' FROM legacy."' . $table . '" WHERE "user_id" = ?';
+    $account->exec('ATTACH DATABASE ' . $account->quote(central_db_file()) . ' AS legacy');
+    try {
+        $stmt = $account->prepare($sql);
+        $stmt->execute([$userId]);
+    } finally {
+        $account->exec('DETACH DATABASE legacy');
     }
-    if (!in_array('full_tank', $names, true)) {
-        $pdo->exec('ALTER TABLE transactions ADD COLUMN full_tank INTEGER NOT NULL DEFAULT 1');
+}
+
+function migrate_legacy_accounts(PDO $pdo): void
+{
+    if (app_meta_get($pdo, 'accounts_split_v1') === '1') {
+        return;
     }
-    if (!in_array('fuel_level_percent', $names, true)) {
-        $pdo->exec('ALTER TABLE transactions ADD COLUMN fuel_level_percent REAL');
+
+    $users = $pdo->query('SELECT id, username FROM users ORDER BY id')->fetchAll();
+    foreach ($users as $user) {
+        $userId = (int) $user['id'];
+        $username = (string) $user['username'];
+        $account = open_account_db($userId, $username);
+        $account->exec('PRAGMA foreign_keys = OFF');
+        copy_legacy_rows($pdo, $account, 'vehicles', $userId, [
+            'id', 'user_id', 'name', 'kind', 'plate', 'fuel_type', 'tank_size',
+            'odometer_start', 'oil_interval_km', 'oil_interval_months', 'created_at',
+        ]);
+        copy_legacy_rows($pdo, $account, 'categories', $userId, [
+            'id', 'user_id', 'name', 'icon', 'color', 'sort_order', 'vehicle_id',
+        ]);
+        copy_legacy_rows($pdo, $account, 'transactions', $userId, [
+            'id', 'user_id', 'category_id', 'type', 'amount', 'note', 'date', 'created_at',
+            'time', 'vehicle_id', 'vehicle_expense_type', 'odometer', 'liters',
+            'full_tank', 'fuel_level_percent',
+        ]);
+        copy_legacy_rows($pdo, $account, 'budgets', $userId, [
+            'id', 'user_id', 'category_id', 'month', 'amount',
+        ]);
+        copy_legacy_rows($pdo, $account, 'user_settings', $userId, [
+            'user_id', 'fiscal_start_day', 'budget_enabled', 'vehicle_enabled',
+            'transaction_time_enabled', 'language', 'add_button_position', 'updated_at',
+        ]);
+        $account->exec('PRAGMA foreign_keys = ON');
     }
+
+    foreach (['categories', 'transactions', 'budgets', 'vehicles', 'user_settings'] as $table) {
+        if (legacy_table_exists($pdo, $table)) {
+            $pdo->exec('DELETE FROM "' . $table . '"');
+        }
+    }
+    app_meta_set($pdo, 'accounts_split_v1', '1');
+}
+
+function seed_admin_account(PDO $pdo): void
+{
+    $username = trim((string) (getenv('UANGKU_ADMIN_USER') ?: 'arifnurrohim'));
+    if ($username === '') {
+        return;
+    }
+
+    $adminCount = (int) $pdo->query('SELECT COUNT(*) FROM users WHERE is_admin = 1')->fetchColumn();
+    if ($adminCount > 0) {
+        return;
+    }
+
+    $stmt = $pdo->prepare('SELECT id, username, is_admin FROM users WHERE username = ?');
+    $stmt->execute([$username]);
+    $existing = $stmt->fetch();
+    if ($existing !== false) {
+        $userId = (int) $existing['id'];
+        if ((int) $existing['is_admin'] !== 1) {
+            $pdo->prepare('UPDATE users SET is_admin = 1 WHERE id = ?')->execute([$userId]);
+        }
+        $account = open_account_db($userId, (string) $existing['username']);
+        $count = $account->prepare('SELECT COUNT(*) FROM categories WHERE user_id = ?');
+        $count->execute([$userId]);
+        if ((int) $count->fetchColumn() === 0) {
+            create_default_categories($account, $userId);
+        }
+        return;
+    }
+
+    $password = (string) (getenv('UANGKU_ADMIN_PASSWORD') ?: '');
+    if ($password === '') {
+        $password = bin2hex(random_bytes(16));
+        $passwordFile = data_dir() . '/admin-initial-password.txt';
+        $written = @file_put_contents(
+            $passwordFile,
+            "username={$username}\npassword={$password}\n",
+            LOCK_EX
+        );
+        if ($written !== false) {
+            @chmod($passwordFile, 0600);
+            error_log('UangKu admin initial password written to ' . $passwordFile);
+        } else {
+            error_log('UangKu admin initial password generated but could not be written to ' . $passwordFile);
+        }
+    }
+
+    $insert = $pdo->prepare('INSERT INTO users (username, password_hash, is_admin) VALUES (?, ?, 1)');
+    $insert->execute([$username, password_hash($password, PASSWORD_DEFAULT)]);
+    $userId = (int) $pdo->lastInsertId();
+    create_default_categories(open_account_db($userId, $username), $userId);
 }
 
 function create_default_categories(PDO $pdo, int $userId): void
@@ -560,7 +845,7 @@ function seed_sample_data(PDO $pdo, int $userId): void
 
 function demo_ttl_seconds(): int
 {
-    $hours = (int) (getenv('UANGKU_DEMO_TTL_HOURS') ?: 12);
+    $hours = (int) (getenv('UANGKU_DEMO_TTL_HOURS') ?: 24);
     $hours = max(1, min(168, $hours));
     return $hours * 3600;
 }
@@ -588,8 +873,15 @@ function delete_users(PDO $pdo, array $ids): void
         return;
     }
     $placeholders = implode(',', array_fill(0, count($ids), '?'));
-    $stmt = $pdo->prepare("DELETE FROM users WHERE id IN ($placeholders)");
+    $stmt = $pdo->prepare("SELECT id, username FROM users WHERE id IN ($placeholders)");
     $stmt->execute($ids);
+    $users = $stmt->fetchAll();
+    close_account_connections();
+    foreach ($users as $user) {
+        delete_account_files((int) $user['id'], (string) $user['username']);
+    }
+    $delete = $pdo->prepare("DELETE FROM users WHERE id IN ($placeholders)");
+    $delete->execute($ids);
 }
 
 function purge_expired_demos(PDO $pdo): void
@@ -636,16 +928,22 @@ function create_demo_user(PDO $pdo): array
         }
 
         $userId = (int) $pdo->lastInsertId();
-        seed_sample_data($pdo, $userId);
+        seed_sample_data(open_account_db($userId, $username), $userId);
 
         $now = time();
+        $expiresAt = $now + demo_ttl_seconds();
         $stmt = $pdo->prepare(
             'INSERT INTO demo_accounts (user_id, created_at, expires_at) VALUES (?, ?, ?)'
         );
-        $stmt->execute([$userId, $now, $now + demo_ttl_seconds()]);
+        $stmt->execute([$userId, $now, $expiresAt]);
 
         $pdo->commit();
-        return ['id' => $userId, 'username' => $username, 'isDemo' => true];
+        return [
+            'id' => $userId,
+            'username' => $username,
+            'isDemo' => true,
+            'expiresAt' => $expiresAt,
+        ];
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
@@ -680,12 +978,50 @@ function token_hash(string $token): string
     return hash('sha256', $token);
 }
 
+function issue_api_token(PDO $pdo, int $userId, string $deviceName, ?int $expiresAt = null): array
+{
+    $deviceName = cut(trim($deviceName), 60);
+    if ($deviceName === '') {
+        $deviceName = 'android';
+    }
+
+    if ($expiresAt === null) {
+        $ttlDays = (int) (getenv('UANGKU_TOKEN_TTL_DAYS') ?: 180);
+        $ttlDays = max(1, min(3650, $ttlDays));
+        $expiresAt = time() + (60 * 60 * 24 * $ttlDays);
+    }
+    $expiresAt = max(time() + 60, $expiresAt);
+
+    $pdo->prepare('DELETE FROM api_tokens WHERE user_id = ? AND expires_at <= ?')
+        ->execute([$userId, time()]);
+    $count = $pdo->prepare('SELECT COUNT(*) FROM api_tokens WHERE user_id = ?');
+    $count->execute([$userId]);
+    if ((int) $count->fetchColumn() >= 20) {
+        $pdo->prepare(
+            'DELETE FROM api_tokens WHERE id IN (
+                SELECT id FROM api_tokens WHERE user_id = ? ORDER BY id ASC LIMIT 1
+             )'
+        )->execute([$userId]);
+    }
+
+    $token = bin2hex(random_bytes(32));
+    $insert = $pdo->prepare(
+        'INSERT INTO api_tokens (user_id, name, token_hash, expires_at)
+         VALUES (?, ?, ?, ?)'
+    );
+    $insert->execute([$userId, $deviceName, token_hash($token), $expiresAt]);
+
+    return ['token' => $token, 'expiresAt' => $expiresAt];
+}
+
 function user_from_token(PDO $pdo, string $token): ?array
 {
     $stmt = $pdo->prepare(
-        'SELECT u.id, u.username, t.id AS token_id, t.expires_at
+        'SELECT u.id, u.username, t.id AS token_id, t.expires_at,
+                d.expires_at AS demo_expires_at
            FROM api_tokens t
            JOIN users u ON u.id = t.user_id
+           LEFT JOIN demo_accounts d ON d.user_id = u.id
           WHERE t.token_hash = ?'
     );
     $stmt->execute([token_hash($token)]);
@@ -701,13 +1037,21 @@ function user_from_token(PDO $pdo, string $token): ?array
         return null;
     }
 
+    if ($row['demo_expires_at'] !== null && (int) $row['demo_expires_at'] <= time()) {
+        delete_users($pdo, [(int) $row['id']]);
+        return null;
+    }
+
     $touch = $pdo->prepare('UPDATE api_tokens SET last_used_at = datetime(\'now\') WHERE id = ?');
     $touch->execute([(int) $row['token_id']]);
 
     return [
         'id' => (int) $row['id'],
         'username' => $row['username'],
-        'isDemo' => false,
+        'isDemo' => $row['demo_expires_at'] !== null,
+        'demoExpiresAt' => $row['demo_expires_at'] !== null
+            ? date('c', (int) $row['demo_expires_at'])
+            : null,
     ];
 }
 
@@ -747,6 +1091,9 @@ function current_user(): ?array
         'id' => (int) $user['id'],
         'username' => $user['username'],
         'isDemo' => $user['expires_at'] !== null,
+        'demoExpiresAt' => $user['expires_at'] !== null
+            ? date('c', (int) $user['expires_at'])
+            : null,
     ];
 }
 
@@ -1802,10 +2149,16 @@ function resolve_import_vehicle(PDO $pdo, int $userId, array $row, array &$creat
 
 /* --------------------------------- Router -------------------------------- */
 
+require __DIR__ . '/admin_api.php';
+
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $route = isset($_GET['r']) ? trim((string) $_GET['r'], '/') : '';
 
 try {
+    if (strpos($route, 'admin/') === 0) {
+        admin_dispatch($method, $route);
+    }
+
     if ($route === '' || $route === 'health') {
         respond(['ok' => true, 'service' => 'uangku-php']);
     }
@@ -1841,6 +2194,30 @@ try {
         respond(['user' => $demo]);
     }
 
+    if ($route === 'auth/demo-token' && $method === 'POST') {
+        if (getenv('DISABLE_DEMO') === '1') {
+            respond(['error' => 'Akun demo sedang dinonaktifkan.'], 403);
+        }
+
+        $pdo = db();
+        purge_expired_demos($pdo);
+        trim_demo_accounts($pdo);
+        $demo = create_demo_user($pdo);
+        $issued = issue_api_token($pdo, (int) $demo['id'], 'android', (int) $demo['expiresAt']);
+
+        respond([
+            'token' => $issued['token'],
+            'expiresAt' => date('c', (int) $issued['expiresAt']),
+            'user' => [
+                'id' => (int) $demo['id'],
+                'username' => $demo['username'],
+                'isDemo' => true,
+                'demoExpiresAt' => date('c', (int) $demo['expiresAt']),
+            ],
+            'settings' => settings_payload((int) $demo['id']),
+        ], 201);
+    }
+
     if ($route === 'auth/token' && $method === 'POST') {
         $body = json_body();
         $username = trim((string) ($body['username'] ?? ''));
@@ -1861,37 +2238,12 @@ try {
             respond(['error' => 'Akun demo tidak dapat digunakan untuk aplikasi.'], 403);
         }
 
-        $deviceName = cut(trim((string) ($body['deviceName'] ?? 'android')), 60);
-        if ($deviceName === '') {
-            $deviceName = 'android';
-        }
-
-        $ttlDays = (int) (getenv('UANGKU_TOKEN_TTL_DAYS') ?: 180);
-        $ttlDays = max(1, min(3650, $ttlDays));
-        $expiresAt = time() + (60 * 60 * 24 * $ttlDays);
-
-        $pdo->prepare('DELETE FROM api_tokens WHERE user_id = ? AND expires_at <= ?')
-            ->execute([(int) $user['id'], time()]);
-        $count = $pdo->prepare('SELECT COUNT(*) FROM api_tokens WHERE user_id = ?');
-        $count->execute([(int) $user['id']]);
-        if ((int) $count->fetchColumn() >= 20) {
-            $pdo->prepare(
-                'DELETE FROM api_tokens WHERE id IN (
-                    SELECT id FROM api_tokens WHERE user_id = ? ORDER BY id ASC LIMIT 1
-                 )'
-            )->execute([(int) $user['id']]);
-        }
-
-        $token = bin2hex(random_bytes(32));
-        $insert = $pdo->prepare(
-            'INSERT INTO api_tokens (user_id, name, token_hash, expires_at)
-             VALUES (?, ?, ?, ?)'
-        );
-        $insert->execute([(int) $user['id'], $deviceName, token_hash($token), $expiresAt]);
+        $deviceName = (string) ($body['deviceName'] ?? 'android');
+        $issued = issue_api_token($pdo, (int) $user['id'], $deviceName);
 
         respond([
-            'token' => $token,
-            'expiresAt' => date('c', $expiresAt),
+            'token' => $issued['token'],
+            'expiresAt' => date('c', (int) $issued['expiresAt']),
             'user' => [
                 'id' => (int) $user['id'],
                 'username' => $user['username'],
@@ -1923,7 +2275,12 @@ try {
         $insert = $pdo->prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)');
         $insert->execute([$username, password_hash($password, PASSWORD_DEFAULT)]);
         $userId = (int) $pdo->lastInsertId();
-        create_default_categories($pdo, $userId);
+        try {
+            create_default_categories(open_account_db($userId, $username), $userId);
+        } catch (Throwable $e) {
+            delete_users($pdo, [$userId]);
+            throw $e;
+        }
 
         session_regenerate_id(true);
         $_SESSION['uid'] = $userId;
@@ -1957,7 +2314,13 @@ try {
         $bearer = authorization_bearer_token();
         if ($bearer !== null) {
             $pdo = db();
-            $pdo->prepare('DELETE FROM api_tokens WHERE token_hash = ?')->execute([token_hash($bearer)]);
+            $user = user_from_token($pdo, $bearer);
+            if ($user !== null && is_demo_user($pdo, (int) $user['id'])) {
+                delete_users($pdo, [(int) $user['id']]);
+            } else {
+                $pdo->prepare('DELETE FROM api_tokens WHERE token_hash = ?')
+                    ->execute([token_hash($bearer)]);
+            }
             respond(['ok' => true]);
         }
 
@@ -2031,7 +2394,7 @@ try {
             }
         }
 
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
         $stmt = $pdo->prepare(
             'INSERT INTO user_settings
                 (user_id, fiscal_start_day, budget_enabled, vehicle_enabled,
@@ -2056,7 +2419,7 @@ try {
 
     if ($route === 'sync' && $method === 'GET') {
         $user = require_auth();
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
         $userId = (int) $user['id'];
 
         $catStmt = $pdo->prepare(
@@ -2122,7 +2485,7 @@ try {
             ? $_GET['month']
             : current_period_for_user($userId);
         $bounds = period_bounds($month, $startDay);
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
 
         $stmt = $pdo->prepare(
             "SELECT
@@ -2211,7 +2574,7 @@ try {
 
     if ($route === 'transactions/export' && $method === 'GET') {
         $user = require_auth();
-        respond(csv_export_data(db(), $user['id']));
+        respond(csv_export_data(account_db((int) $user['id']), $user['id']));
     }
 
     if ($route === 'transactions/import' && $method === 'POST') {
@@ -2228,7 +2591,7 @@ try {
             respond(['error' => $e->getMessage()], 400);
         }
 
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
         $pdo->beginTransaction();
         try {
             $stmt = $pdo->prepare('DELETE FROM transactions WHERE user_id = ?');
@@ -2304,7 +2667,7 @@ try {
 
     if ($route === 'transactions' && $method === 'GET') {
         $user = require_auth();
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
         $where = ['t.user_id = ?'];
         $params = [$user['id']];
 
@@ -2398,7 +2761,7 @@ try {
         }
         $note = cut(trim((string) ($body['note'] ?? '')), 200);
 
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
         $categoryId = null;
         $category = null;
         $categoryVehicleId = null;
@@ -2507,7 +2870,7 @@ try {
         }
         $note = cut(trim((string) ($body['note'] ?? '')), 200);
 
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
         $existing = $pdo->prepare('SELECT vehicle_id FROM transactions WHERE id = ? AND user_id = ?');
         $existing->execute([$id, $user['id']]);
         $existingRow = $existing->fetch();
@@ -2547,7 +2910,7 @@ try {
         if ($id === null) {
             respond(['error' => 'ID tidak valid.'], 400);
         }
-        $stmt = db()->prepare('DELETE FROM transactions WHERE id = ? AND user_id = ?');
+        $stmt = account_db((int) $user['id'])->prepare('DELETE FROM transactions WHERE id = ? AND user_id = ?');
         $stmt->execute([$id, $user['id']]);
         if ($stmt->rowCount() === 0) {
             respond(['error' => 'Transaksi tidak ditemukan.'], 404);
@@ -2557,7 +2920,7 @@ try {
 
     if ($route === 'vehicles' && $method === 'GET') {
         $user = require_auth();
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
         $stmt = $pdo->prepare('SELECT * FROM vehicles WHERE user_id = ? ORDER BY created_at, id');
         $stmt->execute([$user['id']]);
         $vehicles = array_map(
@@ -2575,7 +2938,7 @@ try {
             respond(['error' => $input['error']], 400);
         }
         $data = $input['data'];
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
         $stmt = $pdo->prepare(
             'INSERT INTO vehicles
                 (user_id, name, kind, plate, fuel_type, tank_size, odometer_start,
@@ -2599,7 +2962,7 @@ try {
 
     if (preg_match('#^vehicles/(\d+)$#', $route, $matches)) {
         $user = require_auth();
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
         $vehicleId = (int) $matches[1];
         $vehicle = vehicle_find($pdo, (int) $user['id'], $vehicleId);
         if ($vehicle === null) {
@@ -2659,7 +3022,7 @@ try {
 
     if (preg_match('#^vehicles/(\d+)/expenses$#', $route, $matches) && $method === 'POST') {
         $user = require_auth();
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
         $vehicleId = (int) $matches[1];
         $vehicle = vehicle_find($pdo, (int) $user['id'], $vehicleId);
         if ($vehicle === null) {
@@ -2702,7 +3065,7 @@ try {
 
     if (preg_match('#^vehicles/(\d+)/expenses/(\d+)$#', $route, $matches) && $method === 'PUT') {
         $user = require_auth();
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
         $vehicleId = (int) $matches[1];
         $expenseId = (int) $matches[2];
         $vehicle = vehicle_find($pdo, (int) $user['id'], $vehicleId);
@@ -2753,7 +3116,7 @@ try {
 
     if ($route === 'categories' && $method === 'GET') {
         $user = require_auth();
-        $stmt = db()->prepare(
+        $stmt = account_db((int) $user['id'])->prepare(
             'SELECT c.id, c.name, c.icon, c.color, c.sort_order, c.vehicle_id,
                     v.name AS vehicle_name, v.kind AS vehicle_kind,
                     v.tank_size AS vehicle_tank_size, v.fuel_type AS vehicle_fuel_type
@@ -2800,7 +3163,7 @@ try {
             if ($vehicleId === null) {
                 respond(['error' => 'Kendaraan tidak valid.'], 400);
             }
-            $pdo = db();
+            $pdo = account_db((int) $user['id']);
             $vehicleCheck = $pdo->prepare('SELECT id FROM vehicles WHERE id = ? AND user_id = ?');
             $vehicleCheck->execute([$vehicleId, $user['id']]);
             if ($vehicleCheck->fetchColumn() === false) {
@@ -2808,7 +3171,7 @@ try {
             }
         }
 
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
         $check = $pdo->prepare('SELECT id FROM categories WHERE user_id = ? AND name = ?');
         $check->execute([$user['id'], $name]);
         if ($check->fetchColumn() !== false) {
@@ -2847,7 +3210,7 @@ try {
             respond(['error' => 'Nama kategori harus 1–40 karakter.'], 400);
         }
 
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
         $check = $pdo->prepare('SELECT id, vehicle_id FROM categories WHERE id = ? AND user_id = ?');
         $check->execute([$id, $user['id']]);
         $existingCategory = $check->fetch();
@@ -2894,7 +3257,7 @@ try {
             respond(['error' => 'ID tidak valid.'], 400);
         }
 
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
         $pdo->beginTransaction();
         $stmt = $pdo->prepare('DELETE FROM categories WHERE id = ? AND user_id = ?');
         $stmt->execute([$id, $user['id']]);
@@ -2939,7 +3302,7 @@ try {
         $firstBounds = period_bounds($firstKey, $startDay);
         $lastBounds = period_bounds($lastKey, $startDay);
 
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
         $stmt = $pdo->prepare(
             'SELECT type, amount, date FROM transactions
               WHERE user_id = ? AND date BETWEEN ? AND ?'
@@ -2995,7 +3358,7 @@ try {
         $month = isset($_GET['month']) && is_string($_GET['month']) && preg_match(MONTH_RE, $_GET['month'])
             ? $_GET['month']
             : current_period_for_user($user['id']);
-        $progress = category_progress(db(), $user['id'], $month, $startDay);
+        $progress = category_progress(account_db((int) $user['id']), $user['id'], $month, $startDay);
         respond([
             'month' => $month,
             'monthLabel' => month_label($month),
@@ -3022,7 +3385,7 @@ try {
             respond(['error' => 'Nominal anggaran tidak valid.'], 400);
         }
 
-        $pdo = db();
+        $pdo = account_db((int) $user['id']);
         $check = $pdo->prepare('SELECT id FROM categories WHERE id = ? AND user_id = ?');
         $check->execute([$categoryId, $user['id']]);
         if ($check->fetchColumn() === false) {

@@ -1,4 +1,5 @@
 Options -Indexes
+DirectorySlash Off
 DirectoryIndex index.html
 
 <IfModule mod_headers.c>
@@ -10,4 +11,6 @@ DirectoryIndex index.html
   RewriteEngine On
   RewriteCond %{HTTP:Authorization} .
   RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^admin(/.*)?$ admin/index.php [L,QSA]
 </IfModule>

@@ -512,12 +512,18 @@
   }
 
   function currentTheme() {
+    try {
+      const stored = localStorage.getItem('uangku-theme');
+      if (stored) return ['light', 'dark', 'catppuccin'].includes(stored) ? stored : 'catppuccin';
+    } catch (err) {
+      /* ignore */
+    }
     if (document.documentElement.classList.contains('catppuccin')) return 'catppuccin';
-    return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+    return document.documentElement.classList.contains('dark') ? 'dark' : 'catppuccin';
   }
 
   function applyTheme(theme) {
-    const value = ['light', 'dark', 'catppuccin'].includes(theme) ? theme : 'light';
+    const value = ['light', 'dark', 'catppuccin'].includes(theme) ? theme : 'catppuccin';
     const dark = value !== 'light';
     document.documentElement.classList.toggle('dark', dark);
     document.documentElement.classList.toggle('catppuccin', value === 'catppuccin');
@@ -627,7 +633,7 @@
 
   function addButtonPosition() {
     const position = state.settings && state.settings.addButtonPosition;
-    return position === 'right' || position === 'left' ? position : 'header';
+    return position === 'right' || position === 'left' ? position : 'right';
   }
 
   function applyAddButtonPosition() {

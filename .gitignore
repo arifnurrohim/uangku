@@ -2,6 +2,8 @@
 data/*.db
 data/*.db-*
 data/sessions/
+data/accounts/
+data/admin-initial-password.txt
 
 # Deploy/build artifacts
 *.zip

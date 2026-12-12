@@ -28,8 +28,11 @@ aplikasi Android [UangKu Mobile](https://github.com/arifnurrohim/uangku-mobile).
   eksternal.
 - Impor CSV kendaraan lengkap dengan odometer, liter, level tangki, dan
   pembuatan kendaraan otomatis.
-- Akun demo per perangkat dan autentikasi token untuk aplikasi Android.
+- Akun demo per perangkat/web atau sekali klik dari aplikasi Android, plus autentikasi token.
 - API sinkronisasi `GET sync` untuk mobile offline-first.
+- Panel admin tersembunyi di `/admin` (tanpa link publik) untuk mengelola akun,
+  kategori, transaksi, kendaraan, anggaran, dan audit log dengan proteksi
+  server-side serta CSRF.
 
 ## Kebutuhan
 
@@ -54,7 +57,7 @@ di `data/` dan tidak boleh dapat diunduh dari browser.
 ## Struktur
 
 ```text
-public/   document root (HTML, CSS, JS, API)
+public/   document root (HTML, CSS, JS, API, admin panel)
 data/     database SQLite dan session, di luar document root
 bin/      skrip pemeliharaan
 ```
@@ -66,7 +69,8 @@ bin/      skrip pemeliharaan
 2. `GET api/index.php?r=sync` untuk mengambil snapshot.
 3. Kirim perubahan offline sebagai operasi transaksi, kategori, anggaran, dan
    settings.
-4. `POST api/index.php?r=auth/logout` untuk mencabut token.
+4. `POST api/index.php?r=auth/demo-token` untuk membuat akun demo dan token dari aplikasi Android.
+5. `POST api/index.php?r=auth/logout` untuk mencabut token atau menghapus akun demo.
 
 Token disimpan sebagai hash di tabel `api_tokens`, dengan masa berlaku default
 180 hari dan maksimal 20 token aktif per pengguna.

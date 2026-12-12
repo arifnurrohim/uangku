@@ -19,16 +19,17 @@ HTML + Tailwind + JavaScript murni yang sudah dikompilasi.
   mengikuti bulan mulai (contoh: 25 Des–24 Jan = Desember). Untuk tanggal 29–31,
   jika bulan lebih pendek maka mulai otomatis memakai hari terakhir bulan itu.
   Ringkasan, riwayat, anggaran, dan grafik mengikuti periode ini.
-- **Fitur opsional**: modul **anggaran** dan **kendaraan** dapat diaktifkan atau
-  dinonaktifkan dari halaman Pengaturan. Navigasi dan halaman terkait otomatis
-  mengikuti preferensi tersebut.
+- **Fitur opsional**: modul **anggaran** dan **kendaraan** nonaktif secara
+  default dan dapat diaktifkan dari halaman Pengaturan. Navigasi dan halaman
+  terkait otomatis mengikuti preferensi tersebut.
 - **Waktu transaksi opsional**: kolom waktu pada form transaksi baru dapat
   disembunyikan (default nonaktif). Form edit tetap menampilkan waktu.
 - **Bahasa antarmuka**: pilih **Indonesia** atau **English** di Pengaturan.
   Preferensi tersimpan per pengguna; nama bulan, hari, dan label tanggal ikut
   berubah.
 - **Posisi tombol tambah**: pilih header, floating kanan, atau floating kiri
-  dari Pengaturan. Tombol floating tetap berada di atas navigasi bawah mobile.
+  dari Pengaturan. Default baru adalah **floating kanan**; tombol floating tetap
+  berada di atas navigasi bawah mobile.
 - **Logout**: tombol keluar hanya tersedia di halaman Pengaturan dan memakai
   dialog konfirmasi Ya/Tidak.
 - **Pengaturan ringkas**: daftar kategori tidak ditampilkan penuh di halaman.
@@ -37,8 +38,9 @@ HTML + Tailwind + JavaScript murni yang sudah dikompilasi.
 - **Kendaraan**: catat BBM, konsumsi L/100km, servis, ganti oli, dan biaya lain.
   Tersedia ringkasan biaya, riwayat BBM, serta pengingat oli berdasarkan kilometer
   dan tanggal.
-- **Tema terang/gelap** dengan preferensi tersimpan di `localStorage` per perangkat
-  (default terang). Semua halaman memakai warna semantik yang sama.
+- **Tema terang/gelap/Catppuccin** dengan preferensi tersimpan di `localStorage`
+  per perangkat (default **Catppuccin Mocha**). Semua halaman memakai warna
+  semantik yang sama.
 - **CRUD kategori** (tambah, ubah nama/ikon/warna, hapus) dengan konfirmasi.
   Menghapus kategori membuat transaksi lama menjadi **Tanpa kategori** dan
   menghapus anggaran kategori tersebut.
@@ -70,6 +72,9 @@ uangku-web/
 │  ├─ api/index.php     <- seluruh API (routing ?r=...)
 │  └─ .htaccess
 ├─ data/                <- database & session (di LUAR document root)
+│  ├─ uangku.db         <- akun, token, demo, audit admin
+│  ├─ accounts/         <- satu database SQLite per akun
+│  ├─ sessions/
 │  └─ .gitkeep
 ├─ bin/remove-demo.php
 ├─ router.php           <- hanya untuk tes lokal
@@ -77,7 +82,8 @@ uangku-web/
 ```
 
 > Penting: document root **harus** diarahkan ke `public/`, bukan ke folder induk.
-> Dengan begitu `data/uangku.db` tidak bisa diunduh dari browser.
+> Dengan begitu `data/uangku.db`, `data/accounts/*.db`, dan `data/sessions/`
+> tidak bisa diunduh dari browser.
 
 ## 1. Upload folder
 
@@ -157,15 +163,18 @@ atur **Reverse Proxy** di Control Panel, lalu arahkan ke port Web Service terseb
 
 - Setiap browser/perangkat mendapat akun demo **sendiri** (`demo_<acak>`), terikat
   ke cookie session. Device A dan device B tidak saling melihat/menimpa data.
-- Data demo tetap disimpan di server (`data/uangku.db`), **bukan** di localStorage.
+- Data demo tetap disimpan di server (`data/accounts/`), **bukan** di localStorage.
   Tidak ada data pribadi; semuanya data contoh.
-- Akun demo kedaluwarsa **12 jam** sejak dibuat. Saat kedaluwarsa, sesi otomatis
+- Akun demo kedaluwarsa **24 jam** sejak dibuat. Saat kedaluwarsa, sesi otomatis
   ditolak dan datanya dihapus; klik tombol demo lagi untuk mendapat sesi baru.
+- Aplikasi Android dapat membuat akun demo lewat `POST ?r=auth/demo-token`.
+  Endpoint ini mengembalikan Bearer token dengan masa berlaku yang sama dengan
+  akun demo. Logout dari aplikasi menghapus akun demo tersebut.
 - Pembersihan bersifat *lazy*: akun kedaluwarsa dihapus saat ada akses demo atau
   saat akun itu dipakai kembali. Jumlah akun demo dibatasi maksimal 50 agar
   database tidak membengkak; akun tertua dihapus lebih dulu bila penuh.
 - Default dapat diubah di `public/api/index.php`:
-  `demo_ttl_seconds()` (durasi, default 12 jam) dan `demo_max_accounts()`
+  `demo_ttl_seconds()` (durasi, default 24 jam) dan `demo_max_accounts()`
   (batas jumlah, default 50). Jika environment mendukung, bisa juga lewat
   variabel `UANGKU_DEMO_TTL_HOURS` dan `UANGKU_DEMO_MAX`.
 - Ingin mematikan demo publik? Set `DISABLE_DEMO=1` pada environment PHP, atau
@@ -173,16 +182,55 @@ atur **Reverse Proxy** di Control Panel, lalu arahkan ke port Web Service terseb
 - Akun lama `demo / demo` dari versi sebelumnya tidak dibuat pada instalasi baru.
   Jika masih ada, dapat dihapus dengan `bin/remove-demo.php`.
 
+## Admin panel
+
+Panel admin hanya dapat dibuka lewat URL langsung, tanpa link dari situs publik:
+
+```
+https://domain-anda/admin
+```
+
+Kedua bentuk `/admin` dan `/admin/` didukung. `DirectorySlash Off` di
+`public/.htaccess` mencegah Synology mengalihkan `/admin` ke URL HTTP dengan
+port internal Web Station.
+
+Aturan akses:
+
+- Belum login: `/admin` dan `/admin/*` diarahkan ke `/admin/login`.
+- Login sebagai non-admin: halaman admin dan API admin mengembalikan **403**.
+- Hanya akun dengan `users.is_admin = 1` yang dapat masuk.
+- API admin memakai cookie session + token CSRF; token Bearer mobile tidak dapat
+  dipakai untuk endpoint admin.
+
+Fitur admin: ringkasan sistem, kelola akun (cari/filter/pagination, buat, edit,
+hapus, reset password, atur akses admin), kategori, transaksi, kendaraan,
+anggaran, dan audit log aktivitas admin.
+
+Admin pertama dibuat otomatis saat database dimigrasi dan belum ada akun admin:
+
+- Username default: `arifnurrohim` (override: `UANGKU_ADMIN_USER`).
+- Password diambil dari `UANGKU_ADMIN_PASSWORD` sebelum database pertama kali
+  dibuat. Jika variabel itu kosong, server membuat password acak dan menulisnya
+  ke `data/admin-initial-password.txt` (di luar document root, permission 0600).
+
+Baca file tersebut, login, lalu **segera ganti password** lewat menu
+**Akun → Edit** dan hapus file `data/admin-initial-password.txt`. Jika database
+sudah punya admin, seed tidak menimpa password akun yang ada.
+
+Aset admin memakai versi `?v=20261212c` di `public/admin/index.php`. Jika
+`admin.css` atau `admin.js` diubah, naikkan versi tersebut agar browser tidak
+memakai file lama.
+
 ## Update aplikasi (versi baru)
 
-1. Backup `data/uangku.db*` terlebih dahulu.
+1. Backup `data/uangku.db*` dan seluruh `data/accounts/*.db*` terlebih dahulu.
 2. Timpa folder `public/`, `bin/`, dan `README-WEBSTATION.md` dengan versi baru.
    **Jangan menghapus atau menimpa folder `data/`**.
 3. Jika memakai Cloudflare, buka dashboard Cloudflare → **Caching → Purge Cache**
    (Purge Everything), minimal untuk `/js/*`, `/css/*`, dan `/login.html`.
 4. Buka situs, lalu **hard reload**: `Ctrl+Shift+R` (desktop) atau hapus data situs
    di browser mobile.
-5. File HTML versi ini memakai `?v=20261211f` pada CSS/JS dan `?v=7.3.1` pada
+5. File HTML versi ini memakai `?v=20261212b` pada CSS/JS dan `?v=7.3.1` pada
    Font Awesome untuk membantu menghindari cache lama. Jika mengubah file JS/CSS
    lagi, naikkan nilai `v`.
 
@@ -191,22 +239,33 @@ memakai `js/api.js` lama. Pastikan file baru sudah ter-upload, lalu purge cache.
 
 ## Data, backup, dan reset
 
-- Database: `data/uangku.db` (SQLite, mode WAL).
+- Database pusat: `data/uangku.db` (SQLite, mode WAL) untuk akun, token,
+  demo, dan audit admin.
+- Database akun: `data/accounts/{user_id}_{username}.db` (SQLite, mode WAL)
+  untuk kategori, transaksi, kendaraan, anggaran, dan pengaturan pengguna.
 - Session PHP: `data/sessions/`.
 - Folder `data/` **di luar** document root, jadi tidak bisa diakses lewat URL.
 
 **Backup aman (SSH):**
 
 ```sh
-mkdir -p /volume1/backup
+STAMP=$(date +%Y%m%d-%H%M)
+mkdir -p "/volume1/backup/uangku-$STAMP"
 sudo sqlite3 /volume1/web/uangku-web/data/uangku.db \
-  ".backup '/volume1/backup/uangku-$(date +%Y%m%d-%H%M).db'"
+  ".backup '/volume1/backup/uangku-$STAMP/uangku.db'"
+sudo mkdir -p "/volume1/backup/uangku-$STAMP/accounts"
+for f in /volume1/web/uangku-web/data/accounts/*.db; do
+  [ -e "$f" ] || continue
+  sudo sqlite3 "$f" ".backup '/volume1/backup/uangku-$STAMP/accounts/$(basename "$f")'"
+done
 ```
 
-**Backup manual:** hentikan akses aplikasi lalu salin `uangku.db`, `uangku.db-wal`,
-dan `uangku.db-shm` bersamaan (jangan hanya `.db` saat WAL aktif).
+**Backup manual:** hentikan akses aplikasi lalu salin `uangku.db*`,
+seluruh `data/accounts/*.db*`, dan `data/sessions/*` bersamaan (jangan hanya
+`.db` saat WAL aktif).
 
-**Reset total:** hapus `data/uangku.db*` dan `data/sessions/*`, lalu akses ulang.
+**Reset total:** hapus `data/uangku.db*`, `data/accounts/*`, dan
+`data/sessions/*`, lalu akses ulang.
 Akun demo **tidak** dibuat otomatis; demo baru hanya muncul saat tombol
 **Coba akun demo** ditekan. Akun pengguna permanen juga ikut terhapus.
 
@@ -247,7 +306,13 @@ Harus muncul JSON:
 ```
 
 Lalu cek login, ringkasan, tambah transaksi, anggaran, grafik, pengaturan,
-kategori, serta ekspor/impor CSV dari UI. Endpoint tambahan:
+kategori, serta ekspor/impor CSV dari UI. Cek juga panel admin:
+
+- Buka `/admin` tanpa login → harus diarahkan ke `/admin/login`.
+- Login sebagai akun biasa → harus mendapat **403**.
+- Login sebagai admin → dashboard admin tampil.
+
+Endpoint tambahan:
 
 ```
 ?r=settings
@@ -296,11 +361,14 @@ Endpoint mobile:
 
 ```
 GET  ?r=sync                 snapshot settings, kategori, transaksi, anggaran
-POST ?r=auth/logout          revoke token aktif
+POST ?r=auth/demo-token      buat akun demo + Bearer token (TTL mengikuti demo)
+POST ?r=auth/logout          revoke token / hapus akun demo
 ```
 
-Akun demo tidak dapat memakai `auth/token`. Token kedaluwarsa default 180 hari
-dan dapat diatur lewat environment `UANGKU_TOKEN_TTL_DAYS` (1–3650).
+Akun demo tidak dapat memakai `auth/token` dengan username/password, tetapi dapat
+membuat sesi mobile lewat `auth/demo-token`. Token akun permanen kedaluwarsa
+default 180 hari dan dapat diatur lewat environment `UANGKU_TOKEN_TTL_DAYS`
+(1–3650).
 Pastikan `public/.htaccess` tetap meneruskan header `Authorization`.
 
 ## Troubleshooting
@@ -312,8 +380,8 @@ Pastikan `public/.htaccess` tetap meneruskan header `Authorization`.
 | Halaman putih atau CSS tidak muncul | Document root salah. Harus `.../public`, bukan folder induk. |
 | `api/index.php?r=health` 404 | PHP belum aktif untuk service, atau document root bukan `public`. |
 | Login berhasil tapi kembali ke login | Cookie/session gagal. Pastikan HTTPS aktif, folder `data/sessions` bisa ditulis, dan jam server benar. |
-| Data hilang setelah restart | `data/` terhapus/tertimpa saat update. Backup sebelum update; jangan hapus folder `data`. |
-| Demo tiba-tiba logout / data kosong | Sudah lewat 12 jam sejak demo dibuat. Klik **Coba akun demo** lagi untuk sesi baru. |
+| Data hilang setelah restart | `data/` terhapus/tertimpa saat update. Backup sebelum update; jangan hapus folder `data`, `data/accounts/`, atau `data/sessions/`. |
+| Demo tiba-tiba logout / data kosong | Sudah lewat 24 jam sejak demo dibuat. Klik **Coba akun demo** lagi untuk sesi baru. |
 | Demo device lain berbeda | Normal. Tiap browser punya akun demo terpisah lewat cookie session; bukan satu akun global. |
 | Ingin demo tidak reset | Ubah `demo_ttl_seconds()` di `public/api/index.php` menjadi durasi lebih panjang (maksimal 168 jam pada implementasi ini). |
 | `api.demo is not a function` | `js/api.js` lama masih di-cache browser atau Cloudflare. Upload file terbaru, hard reload, lalu purge cache Cloudflare. |
@@ -344,6 +412,11 @@ Zona waktu default `Asia/Jakarta`. Ubah baris `date_default_timezone_set(...)` d
 
 - Jangan pernah menaruh `data/` di dalam `public/`.
 - Wajib HTTPS agar cookie session tidak dikirim lewat koneksi terbuka.
-- Demo publik otomatis kedaluwarsa (12 jam) dan dibatasi 50 akun. Jika tidak
+- Ganti password admin default setelah login pertama dan jangan membagikan URL
+  `/admin`. Panel admin memakai session server-side dan CSRF; jangan menonaktifkan
+  `public/.htaccess` karena header `Authorization` mobile juga bergantung padanya.
+- Akun admin memiliki akses penuh ke seluruh data pengguna. Berikan akses admin
+  hanya ke akun tepercaya.
+- Demo publik otomatis kedaluwarsa (24 jam) dan dibatasi 50 akun. Jika tidak
   ingin ada demo sama sekali, nonaktifkan lewat `DISABLE_DEMO=1`.
 - Simpan backup database di lokasi lain dan batasi aksesnya.

@@ -9,4 +9,14 @@ if ($path === '/api/index.php' || strpos($path, '/api/') === 0) {
     return true;
 }
 
+if ($path === '/admin' || strpos($path, '/admin/') === 0) {
+    $file = __DIR__ . '/public' . $path;
+    if (is_file($file)) {
+        return false;
+    }
+    $_SERVER['SCRIPT_NAME'] = '/admin/index.php';
+    require __DIR__ . '/public/admin/index.php';
+    return true;
+}
+
 return false;
