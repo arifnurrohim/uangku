@@ -4,17 +4,60 @@ data/*.db-*
 data/sessions/
 data/accounts/
 data/admin-initial-password.txt
+*.sqlite
+*.sqlite3
 
 # Deploy/build artifacts
 *.zip
+*.tar.gz
+*.tgz
 *.log
+*.tmp
+*.bak
+*.orig
+*.rej
 
 # Secrets
 .env
 .env.*
+*.pem
+*.key
+
+# Dependencies and local tooling caches
+node_modules/
+vendor/
+.cache/
 
 # OS/editor
 .DS_Store
+._*
 Thumbs.db
+Desktop.ini
 .idea/
 .vscode/
+*.swp
+*.swo
+*~
+
+# AI/agent tooling artifacts
+.agent/
+.agents/
+.aider*
+.claude/
+.cline/
+.codex/
+.continue/
+.cursor/
+.gemini/
+.kilocode/
+.opencode/
+.roo/
+.serena/
+.windsurf/
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+copilot-instructions.md
+ai.md
+AI.md
+*.ai

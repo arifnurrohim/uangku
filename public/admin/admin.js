@@ -24,6 +24,7 @@
     transactions: 'Transaksi',
     vehicles: 'Kendaraan',
     budgets: 'Anggaran',
+    settings: 'Pengaturan',
   };
   const accountState = { q: '', filter: 'all', page: 1 };
   const categoryState = { q: '', userId: '', page: 1 };
@@ -1019,6 +1020,109 @@
     }
   }
 
+  const settingsOrderLabels = {
+    budgetPeriod: ['Periode anggaran', 'Tanggal mulai siklus dan pratinjau periode.'],
+    features: ['Fitur', 'Aktifkan atau nonaktifkan anggaran, kendaraan, dan waktu transaksi.'],
+    appearance: ['Tampilan', 'Pilihan tema terang, gelap, dan Catppuccin.'],
+    addButton: ['Tombol tambah transaksi', 'Posisi tombol tambah transaksi.'],
+    language: ['Bahasa', 'Bahasa antarmuka pengguna.'],
+    csv: ['Ekspor & impor CSV', 'Cadangan dan pemulihan seluruh transaksi.'],
+    session: ['Sesi', 'Tombol logout dari akun.'],
+    categories: ['Kategori', 'Kelola kategori pengeluaran.'],
+    quickAmounts: ['Nominal cepat', 'Kelola nominal cepat transaksi.'],
+  };
+  const settingsOrderKeys = Object.keys(settingsOrderLabels);
+
+  function normalizeSettingsOrder(value) {
+    const result = [];
+    (Array.isArray(value) ? value : []).forEach((key) => {
+      if (settingsOrderLabels[key] && !result.includes(key)) result.push(key);
+    });
+    settingsOrderKeys.forEach((key) => {
+      if (!result.includes(key)) result.push(key);
+    });
+    return result;
+  }
+
+  async function renderSettings() {
+    setLoading();
+    try {
+      const data = await api('settings');
+      let order = normalizeSettingsOrder(data.settingsOrder);
+      const defaultOrder = normalizeSettingsOrder(data.defaultOrder);
+      const enabled = Boolean(data.settingsOrderEnabled);
+
+      setView(`
+        <div class="section-head">
+          <div><h2>Urutan menu pengaturan</h2><p>Atur urutan kartu halaman Pengaturan sebagai default global. Toggle di bawah berlaku untuk semua akun, termasuk akun baru.</p></div>
+        </div>
+        <section class="card" style="margin-bottom:16px">
+          <label class="check-row"><input type="checkbox" data-settings-enabled ${enabled ? 'checked' : ''}> Aktifkan urutan menu Pengaturan untuk semua akun</label>
+          <p class="form-note">Jika nonaktif, semua akun mengikuti urutan default admin dan tidak dapat mengubah urutan sendiri.</p>
+        </section>
+        <section class="card">
+          <div id="admin-settings-order-list" class="list"></div>
+          <div class="actions" style="margin-top:18px">
+            <button type="button" class="btn btn-ghost" data-settings-reset>Kembalikan default</button>
+            <button type="button" class="btn btn-primary" data-settings-save>Simpan pengaturan</button>
+          </div>
+        </section>`);
+
+      const list = view.querySelector('#admin-settings-order-list');
+      const save = view.querySelector('[data-settings-save]');
+      const enabledInput = view.querySelector('[data-settings-enabled]');
+      const paint = () => {
+        list.innerHTML = order.map((key, index) => {
+          const [label, description] = settingsOrderLabels[key];
+          return `
+            <div class="list-row">
+              <div><strong>${esc(index + 1)}. ${esc(label)}</strong><small>${esc(description)}</small></div>
+              <div class="actions">
+                <button type="button" class="btn btn-ghost btn-sm" data-order-up="${key}" ${index === 0 ? 'disabled' : ''} aria-label="Naikkan ${esc(label)}">↑</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-order-down="${key}" ${index === order.length - 1 ? 'disabled' : ''} aria-label="Turunkan ${esc(label)}">↓</button>
+              </div>
+            </div>`;
+        }).join('');
+      };
+      paint();
+
+      list.addEventListener('click', (event) => {
+        const up = event.target.closest('[data-order-up]');
+        const down = event.target.closest('[data-order-down]');
+        const button = up || down;
+        if (!button || button.disabled) return;
+        const key = up ? button.dataset.orderUp : button.dataset.orderDown;
+        const index = order.indexOf(key);
+        const nextIndex = index + (up ? -1 : 1);
+        if (index < 0 || nextIndex < 0 || nextIndex >= order.length) return;
+        [order[index], order[nextIndex]] = [order[nextIndex], order[index]];
+        paint();
+      });
+
+      view.querySelector('[data-settings-reset]').addEventListener('click', () => {
+        order = defaultOrder.slice();
+        paint();
+      });
+
+      save.addEventListener('click', async () => {
+        save.disabled = true;
+        try {
+          const next = await api('settings', { method: 'PUT', body: { settingsOrder: order, settingsOrderEnabled: enabledInput.checked } });
+          order = normalizeSettingsOrder(next.settingsOrder);
+          enabledInput.checked = Boolean(next.settingsOrderEnabled);
+          paint();
+          toast('Pengaturan urutan menu disimpan.');
+        } catch (err) {
+          toast(err.message, 'error');
+        } finally {
+          save.disabled = false;
+        }
+      });
+    } catch (err) {
+      setView('<div class="card"><p class="error-text">' + esc(err.message) + '</p></div>');
+    }
+  }
+
   const pageRenderers = {
     dashboard: renderDashboard,
     accounts: renderAccounts,
@@ -1026,6 +1130,7 @@
     transactions: renderTransactions,
     vehicles: renderVehicles,
     budgets: renderBudgets,
+    settings: renderSettings,
   };
 
   function navigate(page, push = true) {

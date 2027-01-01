@@ -7,6 +7,10 @@ aplikasi Android [UangKu Mobile](https://github.com/arifnurrohim/uangku-mobile).
 
 ## Fitur
 
+- Landing page publik sebelum login dengan akses ke fitur, pendaftaran, masuk,
+  dan akun demo.
+- Nominal cepat yang dapat diatur per akun serta kalkulator nominal pada form
+  transaksi, anggaran, dan kendaraan.
 - Ringkasan pemasukan, pengeluaran, saldo, dan anggaran per periode fiskal 1–31.
 - CRUD transaksi, kategori, dan anggaran.
 - Riwayat dengan pencarian, filter, edit, dan hapus.
@@ -20,10 +24,14 @@ aplikasi Android [UangKu Mobile](https://github.com/arifnurrohim/uangku-mobile).
 - Logout dilakukan dari halaman Pengaturan dengan konfirmasi.
 - Halaman Pengaturan ringkas; kategori dikelola lewat dialog, bukan daftar
   panjang di halaman.
+- Urutan kartu Pengaturan dapat diatur per pengguna jika toggle global di
+  **Admin → Pengaturan** aktif. Urutan default global juga diatur di sana;
+  saat toggle nonaktif, semua akun mengikuti urutan admin.
 - Modul anggaran opsional yang dapat dinonaktifkan dari pengaturan.
 - Modul kendaraan opsional: BBM, konsumsi, servis, ganti oli, dan biaya lain.
 - Penghubung kategori ke kendaraan; transaksi baru pada kategori terhubung
-  dapat mencatat tipe biaya, odometer, liter, dan level tangki.
+  dapat mencatat tipe biaya, odometer, liter, dan level tangki. Level tangki
+  setelah isi dapat diatur lewat slider atau input angka manual yang tersinkron.
 - Ikon kategori mendukung ikon dasar dan emoji lokal tanpa dependensi layanan
   eksternal.
 - Impor CSV kendaraan lengkap dengan odometer, liter, level tangki, dan
@@ -32,7 +40,9 @@ aplikasi Android [UangKu Mobile](https://github.com/arifnurrohim/uangku-mobile).
 - API sinkronisasi `GET sync` untuk mobile offline-first.
 - Panel admin tersembunyi di `/admin` (tanpa link publik) untuk mengelola akun,
   kategori, transaksi, kendaraan, anggaran, dan audit log dengan proteksi
-  server-side serta CSRF.
+  server-side serta CSRF. Login admin memakai sesi terpisah; akun regular yang
+  membuka `/admin` diarahkan ke form login administrator tanpa kehilangan sesi
+  publiknya.
 
 ## Kebutuhan
 

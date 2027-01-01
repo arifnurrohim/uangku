@@ -33,6 +33,21 @@
     warning: 'bg-warning-container text-on-warning-container',
   };
 
+  const DEFAULT_QUICK_AMOUNTS = [25000, 50000, 100000, 250000];
+  const MAX_QUICK_AMOUNTS = 12;
+  const SETTINGS_SECTION_META = {
+    budgetPeriod: { label: 'Periode anggaran', icon: 'calendar_month' },
+    features: { label: 'Fitur', icon: 'toggle_on' },
+    appearance: { label: 'Tampilan', icon: 'palette' },
+    addButton: { label: 'Tombol tambah transaksi', icon: 'add_circle' },
+    language: { label: 'Bahasa', icon: 'translate' },
+    csv: { label: 'Ekspor & impor CSV', icon: 'swap_vert' },
+    session: { label: 'Sesi', icon: 'logout' },
+    categories: { label: 'Kategori', icon: 'category' },
+    quickAmounts: { label: 'Nominal cepat', icon: 'payments' },
+  };
+  const SETTINGS_SECTION_KEYS = Object.keys(SETTINGS_SECTION_META);
+
   const CHIP_ACTIVE =
     'inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-light-primary text-light-on-primary font-label text-label-md transition-colors duration-state-change';
   const CHIP_INACTIVE =
@@ -236,8 +251,22 @@
       "Preferensi tema disimpan di perangkat ini.": "Theme preference is saved on this device.",
       "Bahasa": "Language",
       "Pilih bahasa antarmuka.": "Choose the interface language.",
+      "Urutan menu": "Menu order",
+      "Ubah urutan tampilan kartu pengaturan.": "Change the display order of settings cards.",
+      "Atur urutan": "Arrange order",
+      "Urutan menu Pengaturan": "Settings menu order",
+      "Atur urutan kartu di halaman Pengaturan sesuai kebutuhanmu.": "Arrange the cards on the Settings page to suit your needs.",
+      "Urutan default mengikuti pengaturan admin.": "The default order follows the admin settings.",
+      "Naik": "Move up",
+      "Turun": "Move down",
+      "Naikkan {name}": "Move {name} up",
+      "Turunkan {name}": "Move {name} down",
+      "Kembalikan default": "Reset to default",
+      "Simpan urutan": "Save order",
+      "Urutan menu disimpan.": "Menu order saved.",
       "Indonesia": "Indonesian",
       "Ekspor &amp; impor CSV": "Export &amp; import CSV",
+      "Ekspor & impor CSV": "Export & import CSV",
       "Cadangkan seluruh transaksi, atau pulihkan dari file CSV.": "Back up all transactions or restore from a CSV file.",
       "Ekspor semua transaksi (.csv)": "Export all transactions (.csv)",
       "Impor akan": "Import will",
@@ -359,7 +388,28 @@
       "Total biaya {amount}": "Total cost {amount}",
       "Terbakar {burned} L · {distance} km": "Burned {burned} L · {distance} km",
       "Odometer saat ini": "Current odometer",
-      "Odometer (km)": "Odometer (km)"
+      "Odometer (km)": "Odometer (km)",
+      "Nominal cepat": "Quick amounts",
+      "Atur nominal yang tampil sebagai tombol cepat saat mencatat transaksi.": "Set the amounts shown as quick buttons when recording transactions.",
+      "{count} nominal cepat": "{count} quick amounts",
+      "Kelola nominal cepat": "Manage quick amounts",
+      "Tambah nominal": "Add amount",
+      "Tambah nominal cepat": "Add quick amount",
+      "Edit nominal cepat": "Edit quick amount",
+      "Nominal cepat wajib lebih dari 0.": "Quick amount must be greater than 0.",
+      "Nominal cepat sudah ada.": "Quick amount already exists.",
+      "Maksimal {count} nominal cepat.": "Maximum {count} quick amounts.",
+      "Nominal cepat ditambahkan.": "Quick amount added.",
+      "Nominal cepat diperbarui.": "Quick amount updated.",
+      "Nominal cepat dihapus.": "Quick amount deleted.",
+      "Hapus nominal cepat": "Delete quick amount",
+      "Hapus nominal cepat {amount}?": "Delete quick amount {amount}?",
+      "Belum ada nominal cepat. Tambahkan nominal pertamamu.": "No quick amounts yet. Add your first amount.",
+      "Nominal cepat akan tampil sebagai tombol di formulir transaksi.": "Quick amounts appear as buttons in the transaction form.",
+      "Kalkulator": "Calculator",
+      "Buka kalkulator": "Open calculator",
+      "Nominal pada kalkulator harus lebih dari 0.": "Calculator amount must be greater than 0.",
+      "Tidak bisa membagi dengan 0.": "Cannot divide by zero."
 },
   };
 
@@ -570,6 +620,69 @@
     return Number(digits).toLocaleString('id-ID');
   }
 
+  function quickAmounts() {
+    const raw = state.settings && state.settings.quickAmounts;
+    const source = Array.isArray(raw) ? raw : DEFAULT_QUICK_AMOUNTS;
+    const amounts = [];
+    source.forEach((value) => {
+      const amount = Number(value);
+      if (Number.isSafeInteger(amount) && amount > 0 && i18nSafeAmount(amount) && !amounts.includes(amount)) {
+        amounts.push(amount);
+      }
+    });
+    return amounts.slice(0, MAX_QUICK_AMOUNTS);
+  }
+
+  function i18nSafeAmount(amount) {
+    return amount <= 999999999999999;
+  }
+
+  function quickAmountsHTML() {
+    return quickAmounts()
+      .map(
+        (amount) =>
+          `<button type="button" data-quick-amount="${amount}" class="quick-amount px-4 py-1.5 rounded-full bg-light-surface-container-low text-light-on-surface font-mono text-mono-sm tabular-nums hover:bg-light-surface-container transition-colors duration-state-change">${rupiah(amount)}</button>`
+      )
+      .join('');
+  }
+
+  function updateQuickAmountSettingCount() {
+    const count = $('#settings-quick-amount-count');
+    if (count) count.textContent = tr('{count} nominal cepat', { count: quickAmounts().length });
+  }
+
+  function calculatorButtonHTML(inputId) {
+    return `
+      <button type="button" data-calc-target="#${inputId}" title="${tr('Buka kalkulator')}" aria-label="${tr('Buka kalkulator')}" class="w-10 h-10 rounded-full bg-light-surface-container-low text-light-primary flex items-center justify-center shrink-0 hover:bg-light-surface-container transition-colors">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">calculate</span>
+      </button>`;
+  }
+
+  function bindQuickAmountButtons(root, input) {
+    root.querySelectorAll('[data-quick-amount]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        input.value = Number(btn.getAttribute('data-quick-amount')).toLocaleString('id-ID');
+        input.focus();
+      });
+    });
+  }
+
+  function bindCalculatorButtons(root) {
+    root.querySelectorAll('[data-calc-target]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const input = $(btn.getAttribute('data-calc-target'));
+        if (!input) return;
+        openCalculator({
+          value: digitsOnly(input.value),
+          onApply: (value) => {
+            input.value = formatDigitsInput(value);
+            input.focus();
+          },
+        });
+      });
+    });
+  }
+
   function iconTone(color) {
     return ICON_TONES[color] || ICON_TONES.primary;
   }
@@ -608,7 +721,7 @@
 
   function handleAuthError(err) {
     if (err && err.status === 401) {
-      window.location.href = 'login.html';
+      window.location.href = './';
       return true;
     }
     return false;
@@ -880,7 +993,7 @@
     } catch (err) {
       /* ignore */
     }
-    window.location.href = 'login.html';
+    window.location.href = './';
   }
 
   async function getCategories(force) {
@@ -1267,10 +1380,14 @@
               <option value="income"${t.type === 'income' ? ' selected' : ''}>${tr('Pemasukan')}</option>
             </select>
           </label>
-          <label class="flex flex-col gap-2">
-            <span class="font-label text-label-md text-light-on-surface">${tr('Nominal (IDR)')}</span>
-            <input id="tx-edit-amount" type="text" inputmode="numeric" value="${Number(t.amount).toLocaleString('id-ID')}" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md tabular-nums focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
-          </label>
+          <div class="flex flex-col gap-2">
+            <label for="tx-edit-amount" class="font-label text-label-md text-light-on-surface">${tr('Nominal (IDR)')}</label>
+            <div class="flex items-center gap-2">
+              <input id="tx-edit-amount" type="text" inputmode="numeric" value="${Number(t.amount).toLocaleString('id-ID')}" class="w-full min-w-0 px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md tabular-nums focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+              ${calculatorButtonHTML('tx-edit-amount')}
+            </div>
+            <div class="flex flex-wrap gap-2">${quickAmountsHTML()}</div>
+          </div>
           <label id="tx-edit-category-wrap" class="flex flex-col gap-2">
             <span class="font-label text-label-md text-light-on-surface">${tr('Kategori')}</span>
             <select id="tx-edit-category" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
@@ -1321,6 +1438,8 @@
     amountInput.addEventListener('input', () => {
       amountInput.value = formatDigitsInput(amountInput.value);
     });
+    bindQuickAmountButtons(root, amountInput);
+    bindCalculatorButtons(root);
     typeInput.addEventListener('change', syncType);
     root.querySelectorAll('[data-modal-close]').forEach((btn) => {
       btn.addEventListener('click', closeModal);
@@ -1542,6 +1661,267 @@
     if (firstInput) firstInput.focus();
   }
 
+  let calculatorCleanup = null;
+
+  function closeCalculator() {
+    if (!calculatorCleanup) return;
+    const cleanup = calculatorCleanup;
+    calculatorCleanup = null;
+    cleanup();
+  }
+
+  function openCalculator(options) {
+    closeCalculator();
+    const opts = options || {};
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <div class="fixed inset-0 z-[60] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label="${tr('Kalkulator')}">
+        <div class="absolute inset-0 bg-light-inverse-surface/40" data-calculator-overlay></div>
+        <div class="relative w-full sm:max-w-md bg-light-surface-container-lowest rounded-t-xl sm:rounded-xl border border-light-outline-variant/50 p-5 sm:px-6 sm:py-6 max-h-[90vh] overflow-y-auto" data-calculator-sheet>
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="font-label text-label-md text-light-on-surface-variant">${tr('Nominal (IDR)')}</p>
+              <h2 class="font-title text-title-lg text-light-on-surface">${tr('Kalkulator')}</h2>
+            </div>
+            <button type="button" data-calculator-close class="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+            </button>
+          </div>
+          <div class="mt-3 rounded-xl bg-light-surface-container-low px-4 py-4 text-right">
+            <p id="calc-expression" class="font-body text-label-sm text-light-on-surface-variant h-4">&nbsp;</p>
+            <p id="calc-display" class="font-headline text-headline-lg text-light-on-surface tabular-nums truncate">0</p>
+            <p id="calc-error" class="hidden font-body text-label-sm text-light-error mt-1"></p>
+          </div>
+          <div class="grid grid-cols-4 gap-2 mt-4">
+            ${[7, 8, 9]
+              .map((digit) => `<button type="button" data-calc-digit="${digit}" class="h-12 rounded-full bg-light-surface-container-lowest border border-light-outline-variant/50 font-headline text-[22px] text-light-on-surface hover:bg-light-surface-container-low transition-colors">${digit}</button>`)
+              .join('')}
+            <button type="button" data-calc-op="/" class="h-12 rounded-full bg-light-surface-container-low font-headline text-[22px] text-light-primary hover:bg-light-surface-container transition-colors">÷</button>
+            ${[4, 5, 6]
+              .map((digit) => `<button type="button" data-calc-digit="${digit}" class="h-12 rounded-full bg-light-surface-container-lowest border border-light-outline-variant/50 font-headline text-[22px] text-light-on-surface hover:bg-light-surface-container-low transition-colors">${digit}</button>`)
+              .join('')}
+            <button type="button" data-calc-op="*" class="h-12 rounded-full bg-light-surface-container-low font-headline text-[22px] text-light-primary hover:bg-light-surface-container transition-colors">×</button>
+            ${[1, 2, 3]
+              .map((digit) => `<button type="button" data-calc-digit="${digit}" class="h-12 rounded-full bg-light-surface-container-lowest border border-light-outline-variant/50 font-headline text-[22px] text-light-on-surface hover:bg-light-surface-container-low transition-colors">${digit}</button>`)
+              .join('')}
+            <button type="button" data-calc-op="-" class="h-12 rounded-full bg-light-surface-container-low font-headline text-[22px] text-light-primary hover:bg-light-surface-container transition-colors">−</button>
+            <button type="button" data-calc-decimal class="h-12 rounded-full bg-light-surface-container-lowest border border-light-outline-variant/50 font-headline text-[22px] text-light-on-surface hover:bg-light-surface-container-low transition-colors">.</button>
+            <button type="button" data-calc-digit="0" class="h-12 rounded-full bg-light-surface-container-lowest border border-light-outline-variant/50 font-headline text-[22px] text-light-on-surface hover:bg-light-surface-container-low transition-colors">0</button>
+            <button type="button" data-calc-negate class="h-12 rounded-full bg-light-surface-container-lowest border border-light-outline-variant/50 font-headline text-[22px] text-light-on-surface hover:bg-light-surface-container-low transition-colors">±</button>
+            <button type="button" data-calc-op="+" class="h-12 rounded-full bg-light-surface-container-low font-headline text-[22px] text-light-primary hover:bg-light-surface-container transition-colors">+</button>
+            <span class="h-12"></span><span class="h-12"></span><span class="h-12"></span>
+            <button type="button" data-calc-equals class="h-12 rounded-full bg-light-primary text-light-on-primary font-headline text-[22px] hover:bg-light-primary-container transition-colors">=</button>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-3">
+            <button type="button" data-calc-clear class="px-3 py-2.5 rounded-full font-label text-label-md text-light-on-surface-variant hover:bg-light-surface-container-low">CLEAR</button>
+            <div class="flex items-center gap-1">
+              <button type="button" data-calculator-close class="px-4 py-2.5 rounded-full font-label text-label-md text-light-on-surface-variant hover:bg-light-surface-container-low">CANCEL</button>
+              <button type="button" data-calc-apply class="px-5 py-2.5 rounded-full font-label text-label-md text-light-primary hover:bg-light-surface-container-low">OK</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(root);
+
+    const display = $('#calc-display', root);
+    const expression = $('#calc-expression', root);
+    const errorBox = $('#calc-error', root);
+    const symbols = { '+': '+', '-': '−', '*': '×', '/': '÷' };
+    const initial = digitsOnly(opts.value);
+    let entry = initial;
+    let accumulator = null;
+    let operator = null;
+    let waiting = false;
+    let errorText = '';
+
+    function entryNumber() {
+      const value = Number(entry || 0);
+      return Number.isFinite(value) ? value : 0;
+    }
+
+    function cleanNumber(value) {
+      return String(Math.round(value * 1e6) / 1e6);
+    }
+
+    function formatCalcNumber(value) {
+      const text = String(value == null || value === '' ? '0' : value);
+      const negative = text.startsWith('-');
+      const unsigned = negative ? text.slice(1) : text;
+      const parts = unsigned.split('.');
+      const whole = Number(parts[0] || 0).toLocaleString('id-ID');
+      const decimal = parts.length > 1 ? `,${parts[1]}` : '';
+      return `${negative ? '-' : ''}${whole}${decimal}`;
+    }
+
+    function render() {
+      display.textContent = formatCalcNumber(entry || '0');
+      expression.textContent = operator && accumulator !== null
+        ? `${formatCalcNumber(cleanNumber(accumulator))} ${symbols[operator]}`
+        : '\u00a0';
+      errorBox.textContent = errorText;
+      errorBox.classList.toggle('hidden', !errorText);
+    }
+
+    function calculate(a, b, op) {
+      if (op === '+') return a + b;
+      if (op === '-') return a - b;
+      if (op === '*') return a * b;
+      if (op === '/' && b === 0) return null;
+      if (op === '/') return a / b;
+      return b;
+    }
+
+    function reset() {
+      entry = '';
+      accumulator = null;
+      operator = null;
+      waiting = false;
+      errorText = '';
+      render();
+    }
+
+    function appendDigit(digit) {
+      errorText = '';
+      if (waiting) {
+        entry = digit;
+        waiting = false;
+      } else {
+        if (entry.replace(/\D/g, '').length >= 15) return;
+        entry = entry === '0' ? digit : `${entry}${digit}`;
+      }
+      render();
+    }
+
+    function appendDecimal() {
+      errorText = '';
+      if (waiting) {
+        entry = '0.';
+        waiting = false;
+      } else if (!entry.includes('.')) {
+        entry = `${entry || '0'}.`;
+      }
+      render();
+    }
+
+    function negate() {
+      errorText = '';
+      entry = !entry || entry === '0' ? '0' : entry.startsWith('-') ? entry.slice(1) : `-${entry}`;
+      waiting = false;
+      render();
+    }
+
+    function backspace() {
+      if (waiting) return;
+      errorText = '';
+      entry = entry.slice(0, -1);
+      render();
+    }
+
+    function chooseOperator(nextOperator) {
+      const value = entryNumber();
+      if (accumulator === null) {
+        accumulator = value;
+      } else if (operator !== null && !waiting) {
+        const result = calculate(accumulator, value, operator);
+        if (result === null) {
+          errorText = tr('Tidak bisa membagi dengan 0.');
+          render();
+          return;
+        }
+        accumulator = result;
+        entry = cleanNumber(result);
+      }
+      operator = nextOperator;
+      waiting = true;
+      errorText = '';
+      render();
+    }
+
+    function equals() {
+      if (operator === null || accumulator === null) {
+        entry = cleanNumber(entryNumber());
+        waiting = true;
+        render();
+        return;
+      }
+      const result = calculate(accumulator, waiting ? accumulator : entryNumber(), operator);
+      if (result === null) {
+        errorText = tr('Tidak bisa membagi dengan 0.');
+        render();
+        return;
+      }
+      entry = cleanNumber(result);
+      accumulator = null;
+      operator = null;
+      waiting = true;
+      errorText = '';
+      render();
+    }
+
+    function apply() {
+      let result;
+      if (operator !== null && accumulator !== null) {
+        result = calculate(accumulator, waiting ? accumulator : entryNumber(), operator);
+      } else {
+        result = entryNumber();
+      }
+      if (result === null) {
+        errorText = tr('Tidak bisa membagi dengan 0.');
+        render();
+        return;
+      }
+      const rounded = Math.round(result);
+      if (!Number.isFinite(rounded) || rounded <= 0) {
+        errorText = tr('Nominal pada kalkulator harus lebih dari 0.');
+        render();
+        return;
+      }
+      closeCalculator();
+      if (typeof opts.onApply === 'function') opts.onApply(rounded);
+    }
+
+    root.querySelectorAll('[data-calc-digit]').forEach((btn) => {
+      btn.addEventListener('click', () => appendDigit(btn.getAttribute('data-calc-digit')));
+    });
+    root.querySelectorAll('[data-calc-op]').forEach((btn) => {
+      btn.addEventListener('click', () => chooseOperator(btn.getAttribute('data-calc-op')));
+    });
+    root.querySelector('[data-calc-decimal]').addEventListener('click', appendDecimal);
+    root.querySelector('[data-calc-negate]').addEventListener('click', negate);
+    root.querySelector('[data-calc-equals]').addEventListener('click', equals);
+    root.querySelector('[data-calc-clear]').addEventListener('click', reset);
+    root.querySelector('[data-calc-apply]').addEventListener('click', apply);
+    root.querySelectorAll('[data-calculator-close], [data-calculator-overlay]').forEach((btn) => {
+      btn.addEventListener('click', closeCalculator);
+    });
+
+    const keyHandler = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeCalculator();
+      } else if (/^\d$/.test(event.key)) {
+        appendDigit(event.key);
+      } else if (event.key === '.') {
+        appendDecimal();
+      } else if (['+', '-', '*', '/'].includes(event.key)) {
+        chooseOperator(event.key);
+      } else if (event.key === 'Enter' || event.key === '=') {
+        event.preventDefault();
+        apply();
+      } else if (event.key === 'Backspace') {
+        event.preventDefault();
+        backspace();
+      }
+    };
+    document.addEventListener('keydown', keyHandler, true);
+    calculatorCleanup = () => {
+      document.removeEventListener('keydown', keyHandler, true);
+      root.remove();
+    };
+    render();
+  }
+
   function confirmDialog(message, options) {
     const opts = options || {};
     const title = opts.title || tr('Konfirmasi');
@@ -1594,9 +1974,10 @@
         <form id="budget-form" class="flex flex-col gap-4" novalidate>
           <label class="flex flex-col gap-2">
             <span class="font-label text-label-md text-light-on-surface">${tr('Batas anggaran (IDR)')}</span>
-            <div class="flex items-baseline gap-2 border-b border-light-outline-variant pb-2">
+            <div class="flex items-center gap-2 border-b border-light-outline-variant pb-2">
               <span class="font-headline text-headline-md text-light-on-surface-variant">Rp</span>
-              <input id="budget-amount" type="text" inputmode="numeric" value="${cat.budget > 0 ? cat.budget.toLocaleString('id-ID') : ''}" placeholder="0" class="w-full bg-transparent border-0 p-0 font-headline text-headline-md tabular-nums text-light-on-surface focus:ring-0 focus:outline-none">
+              <input id="budget-amount" type="text" inputmode="numeric" value="${cat.budget > 0 ? cat.budget.toLocaleString('id-ID') : ''}" placeholder="0" class="w-full min-w-0 bg-transparent border-0 p-0 font-headline text-headline-md tabular-nums text-light-on-surface focus:ring-0 focus:outline-none">
+              ${calculatorButtonHTML('budget-amount')}
             </div>
           </label>
           <div class="flex flex-wrap gap-2">
@@ -1620,6 +2001,7 @@
     input.addEventListener('input', () => {
       input.value = formatDigitsInput(input.value);
     });
+    bindCalculatorButtons(root);
     root.querySelectorAll('[data-quick]').forEach((btn) => {
       btn.addEventListener('click', () => {
         input.value = Number(btn.getAttribute('data-quick')).toLocaleString('id-ID');
@@ -1846,6 +2228,171 @@
     });
   }
 
+  function quickAmountManageRowHTML(amount, index) {
+    return `
+      <li class="flex items-center justify-between gap-3 px-3 py-2.5">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-full bg-light-surface-container-low text-light-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">payments</span>
+          </div>
+          <span class="font-title text-title-md text-light-on-surface tabular-nums truncate">${rupiah(amount)}</span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" data-edit-quick-amount="${index}" title="${tr('Edit nominal cepat')}" class="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+          </button>
+          <button type="button" data-delete-quick-amount="${index}" title="${tr('Hapus nominal cepat')}" class="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-error-container hover:text-light-on-error-container transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+          </button>
+        </div>
+      </li>`;
+  }
+
+  function openQuickAmountManager() {
+    const amounts = quickAmounts();
+    const rows = amounts.length
+      ? amounts.map(quickAmountManageRowHTML).join('')
+      : `<li class="px-3 py-8 text-center font-body text-body-md text-light-on-surface-variant">${tr('Belum ada nominal cepat. Tambahkan nominal pertamamu.')}</li>`;
+    openModal(`
+      <div class="flex flex-col gap-4">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="font-label text-label-md text-light-on-surface-variant">${tr('Nominal (IDR)')}</p>
+            <h2 class="font-title text-title-lg text-light-on-surface">${tr('Kelola nominal cepat')}</h2>
+            <p class="font-body text-label-sm text-light-on-surface-variant">${tr('{count} nominal cepat', { count: amounts.length })}</p>
+          </div>
+          <button type="button" data-modal-close class="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <button type="button" id="quick-amount-manager-add" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container transition-colors">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+          <span>${tr('Tambah nominal cepat')}</span>
+        </button>
+        <ul id="quick-amount-manager-list" class="divide-y divide-light-outline-variant/40 overflow-y-auto" style="max-height:50vh">${rows}</ul>
+      </div>`);
+
+    const root = $('#modal-root');
+    root.querySelectorAll('[data-modal-close]').forEach((btn) => btn.addEventListener('click', closeModal));
+    $('#quick-amount-manager-add').addEventListener('click', () => {
+      closeModal();
+      openQuickAmountModal();
+    });
+    $('#quick-amount-manager-list').addEventListener('click', async (event) => {
+      const editBtn = event.target.closest('[data-edit-quick-amount]');
+      if (editBtn) {
+        closeModal();
+        openQuickAmountModal(Number(editBtn.getAttribute('data-edit-quick-amount')));
+        return;
+      }
+
+      const deleteBtn = event.target.closest('[data-delete-quick-amount]');
+      if (!deleteBtn) return;
+      const index = Number(deleteBtn.getAttribute('data-delete-quick-amount'));
+      const amount = amounts[index];
+      if (amount == null) return;
+      if (!window.confirm(tr('Hapus nominal cepat {amount}?', { amount: rupiah(amount) }))) return;
+      deleteBtn.disabled = true;
+      try {
+        const settings = await api.updateSettings({
+          quickAmounts: amounts.filter((_, itemIndex) => itemIndex !== index),
+        });
+        state.settings = settings;
+        updateQuickAmountSettingCount();
+        toast(tr('Nominal cepat dihapus.'));
+        closeModal();
+        openQuickAmountManager();
+      } catch (err) {
+        deleteBtn.disabled = false;
+        if (handleAuthError(err)) return;
+        toast(err.message, 'error');
+      }
+    });
+  }
+
+  function openQuickAmountModal(index) {
+    const amounts = quickAmounts();
+    const editing = Number.isInteger(index) && index >= 0 && index < amounts.length;
+    const current = editing ? amounts[index] : 0;
+    openModal(`
+      <div class="flex flex-col gap-5">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="font-label text-label-md text-light-on-surface-variant">${tr('Nominal cepat')}</p>
+            <h2 class="font-title text-title-lg text-light-on-surface">${editing ? tr('Edit nominal cepat') : tr('Tambah nominal cepat')}</h2>
+          </div>
+          <button type="button" data-modal-close class="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <form id="quick-amount-form" class="flex flex-col gap-4" novalidate>
+          <label class="flex flex-col gap-2">
+            <span class="font-label text-label-md text-light-on-surface">${tr('Nominal (IDR)')}</span>
+            <div class="flex items-center gap-2">
+              <input id="quick-amount-input" type="text" inputmode="numeric" value="${current > 0 ? Number(current).toLocaleString('id-ID') : ''}" placeholder="0" class="w-full min-w-0 px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md tabular-nums focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+              ${calculatorButtonHTML('quick-amount-input')}
+            </div>
+          </label>
+          <p class="font-body text-label-sm text-light-on-surface-variant">${tr('Nominal cepat akan tampil sebagai tombol di formulir transaksi.')} ${tr('Maksimal {count} nominal cepat.', { count: MAX_QUICK_AMOUNTS })}</p>
+          <p id="quick-amount-error" class="hidden font-body text-body-md text-light-error bg-light-error-container text-light-on-error-container rounded-md px-3 py-2"></p>
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button type="button" data-modal-close class="px-5 py-2.5 rounded-full text-light-on-surface-variant font-label text-label-md hover:bg-light-surface-container-low">${tr('Batal')}</button>
+            <button type="submit" class="px-6 py-3 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container">${tr('Simpan perubahan')}</button>
+          </div>
+        </form>
+      </div>`);
+
+    const root = $('#modal-root');
+    const input = $('#quick-amount-input');
+    const errorBox = $('#quick-amount-error');
+    const showError = (message) => {
+      errorBox.textContent = message;
+      errorBox.classList.remove('hidden');
+    };
+    input.addEventListener('input', () => {
+      input.value = formatDigitsInput(input.value);
+    });
+    bindCalculatorButtons(root);
+    root.querySelectorAll('[data-modal-close]').forEach((btn) => {
+      btn.addEventListener('click', closeModal);
+    });
+
+    $('#quick-amount-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const amount = Number(digitsOnly(input.value) || 0);
+      if (!Number.isSafeInteger(amount) || amount <= 0) {
+        showError(tr('Nominal cepat wajib lebih dari 0.'));
+        return;
+      }
+      const others = amounts.filter((_, itemIndex) => itemIndex !== index);
+      if (others.includes(amount)) {
+        showError(tr('Nominal cepat sudah ada.'));
+        return;
+      }
+      if (!editing && amounts.length >= MAX_QUICK_AMOUNTS) {
+        showError(tr('Maksimal {count} nominal cepat.', { count: MAX_QUICK_AMOUNTS }));
+        return;
+      }
+      const next = amounts.slice();
+      if (editing) next[index] = amount;
+      else next.push(amount);
+      const submit = event.target.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      try {
+        const settings = await api.updateSettings({ quickAmounts: next });
+        state.settings = settings;
+        updateQuickAmountSettingCount();
+        closeModal();
+        toast(editing ? tr('Nominal cepat diperbarui.') : tr('Nominal cepat ditambahkan.'));
+        openQuickAmountManager();
+      } catch (err) {
+        submit.disabled = false;
+        if (handleAuthError(err)) return;
+        showError(err.message);
+      }
+    });
+  }
+
   /* ---------------------------------- catat ------------------------------- */
 
   function catatFormHTML(categories) {
@@ -1883,18 +2430,12 @@
 
           <div class="flex flex-col gap-3">
             <label for="amount-input" class="font-label text-label-md text-light-on-surface">${tr('Nominal (IDR)')}</label>
-            <div class="flex items-baseline gap-3 border-b border-light-outline-variant pb-3">
+            <div class="flex items-center gap-3 border-b border-light-outline-variant pb-3">
               <span class="font-headline text-headline-lg text-light-on-surface-variant">Rp</span>
-              <input id="amount-input" type="text" inputmode="numeric" placeholder="0" class="w-full bg-transparent border-0 p-0 font-headline text-display-lg-mobile sm:text-display-lg tabular-nums text-light-on-surface focus:ring-0 focus:outline-none">
+              <input id="amount-input" type="text" inputmode="numeric" placeholder="0" class="w-full min-w-0 bg-transparent border-0 p-0 font-headline text-display-lg-mobile sm:text-display-lg tabular-nums text-light-on-surface focus:ring-0 focus:outline-none">
+              ${calculatorButtonHTML('amount-input')}
             </div>
-            <div class="flex flex-wrap gap-2">
-              ${[25000, 50000, 100000, 250000]
-                .map(
-                  (amount) =>
-                    `<button type="button" data-amount="${amount}" class="quick-amount px-4 py-1.5 rounded-full bg-light-surface-container-low text-light-on-surface font-mono text-mono-sm tabular-nums hover:bg-light-surface-container transition-colors duration-state-change">${rupiah(amount)}</button>`
-                )
-                .join('')}
-            </div>
+            <div class="flex flex-wrap gap-2">${quickAmountsHTML()}</div>
           </div>
 
           <div id="category-section" class="flex flex-col gap-3">
@@ -1931,16 +2472,24 @@
                 <span class="font-label text-label-md text-light-on-surface">${tr('Bahan bakar (liter)')}</span>
                 <input id="catat-fuel-liters" name="liters" type="number" min="0" max="10000" step="0.01" placeholder="0" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-on-surface-variant/60 focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
               </label>
-              <label class="flex flex-col gap-2">
-                <span class="flex items-center justify-between gap-3">
-                  <span class="font-label text-label-md text-light-on-surface">${tr('Level tangki setelah isi')}</span>
+              <div class="flex flex-col gap-2" role="group" aria-labelledby="catat-fuel-level-label">
+                <div class="flex items-center justify-between gap-3">
+                  <label id="catat-fuel-level-label" for="catat-fuel-percent" class="font-label text-label-md text-light-on-surface">${tr('Level tangki setelah isi')}</label>
                   <span id="catat-fuel-hint" class="font-label text-label-md text-light-primary"></span>
-                </span>
-                <input id="catat-fuel-percent" name="fuelLevelPercent" type="range" min="0" max="100" step="1" value="100" class="w-full cursor-pointer" style="accent-color: rgb(var(--u-primary));">
-                <span class="flex justify-between font-body text-label-sm text-light-on-surface-variant">
-                  <span>0%</span><span>50%</span><span>100%</span>
-                </span>
-              </label>
+                </div>
+                <div class="flex items-center gap-3">
+                  <div class="flex-1 min-w-0 flex flex-col gap-1.5">
+                    <input id="catat-fuel-percent" name="fuelLevelPercent" type="range" min="0" max="100" step="1" value="100" class="w-full cursor-pointer" style="accent-color: rgb(var(--u-primary));">
+                    <span class="flex justify-between font-body text-label-sm text-light-on-surface-variant">
+                      <span>0%</span><span>50%</span><span>100%</span>
+                    </span>
+                  </div>
+                  <span class="flex items-center gap-1.5 shrink-0">
+                    <input id="catat-fuel-percent-input" type="number" min="0" max="100" step="1" inputmode="numeric" value="100" aria-label="${tr('Level tangki setelah isi (%)')}" class="px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md tabular-nums text-right focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none" style="width:5.25rem;">
+                    <span class="font-label text-label-md text-light-on-surface-variant">%</span>
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1999,6 +2548,7 @@
     const fuelFields = $('#catat-fuel-fields');
     const fuelLiters = $('#catat-fuel-liters');
     const fuelPercent = $('#catat-fuel-percent');
+    const fuelPercentInput = $('#catat-fuel-percent-input');
     const fuelHint = $('#catat-fuel-hint');
     let vehicleTankSize = 0;
 
@@ -2046,15 +2596,37 @@
       amountInput.value = formatDigitsInput(amountInput.value);
     });
     amountInput.focus();
-
-    view().querySelectorAll('.quick-amount').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        amountInput.value = Number(btn.getAttribute('data-amount')).toLocaleString('id-ID');
-      });
-    });
+    bindQuickAmountButtons(view(), amountInput);
+    bindCalculatorButtons(view());
 
     vehicleTypeSelect.addEventListener('change', toggleFuelFields);
-    fuelPercent.addEventListener('input', updateFuelHint);
+    fuelPercent.addEventListener('input', () => {
+      fuelPercentInput.value = fuelPercent.value;
+      updateFuelHint();
+    });
+    fuelPercentInput.addEventListener('input', () => {
+      if (fuelPercentInput.value === '') return;
+      const value = Number(fuelPercentInput.value);
+      if (!Number.isFinite(value)) return;
+      fuelPercent.value = String(Math.max(0, Math.min(100, Math.round(value))));
+      updateFuelHint();
+    });
+    fuelPercentInput.addEventListener('change', () => {
+      const raw = fuelPercentInput.value.trim();
+      if (raw === '') {
+        fuelPercentInput.value = fuelPercent.value;
+        return;
+      }
+      const value = Number(raw);
+      if (!Number.isFinite(value)) {
+        fuelPercentInput.value = fuelPercent.value;
+        return;
+      }
+      const clamped = Math.max(0, Math.min(100, Math.round(value)));
+      fuelPercent.value = String(clamped);
+      fuelPercentInput.value = String(clamped);
+      updateFuelHint();
+    });
 
     function selectCategory(id) {
       categoryId = id;
@@ -2244,14 +2816,141 @@
       </li>`;
   }
 
+  function normalizeSettingsOrder(order) {
+    const result = [];
+    (Array.isArray(order) ? order : []).forEach((key) => {
+      if (SETTINGS_SECTION_META[key] && !result.includes(key)) result.push(key);
+    });
+    SETTINGS_SECTION_KEYS.forEach((key) => {
+      if (!result.includes(key)) result.push(key);
+    });
+    return result;
+  }
+
+  function applySettingsCardOrder(settings) {
+    const grid = $('#settings-grid');
+    if (!grid) return;
+    const cards = Array.from(grid.querySelectorAll('article'));
+    cards.forEach((card, index) => {
+      const key = SETTINGS_SECTION_KEYS[index];
+      if (key) card.setAttribute('data-settings-card', key);
+    });
+    normalizeSettingsOrder(settings.settingsOrder).forEach((key) => {
+      const card = cards.find((item) => item.getAttribute('data-settings-card') === key);
+      if (card) grid.appendChild(card);
+    });
+    grid.querySelectorAll('[data-settings-column]').forEach((column) => column.remove());
+  }
+
+  function openSettingsOrderModal(settings) {
+    const defaultOrder = normalizeSettingsOrder(settings.settingsOrderDefault);
+    let order = normalizeSettingsOrder(settings.settingsOrder);
+
+    openModal(`
+      <div class="flex flex-col gap-4">
+        <div>
+          <h2 class="font-title text-title-lg text-light-on-surface">${tr('Urutan menu Pengaturan')}</h2>
+          <p class="font-body text-label-md text-light-on-surface-variant mt-1">${tr('Atur urutan kartu di halaman Pengaturan sesuai kebutuhanmu.')}</p>
+          <p class="font-body text-label-sm text-light-on-surface-variant mt-1">${tr('Urutan default mengikuti pengaturan admin.')}</p>
+        </div>
+        <div id="settings-order-list" class="flex flex-col gap-2"></div>
+        <div class="flex flex-col sm:flex-row sm:justify-between gap-2">
+          <button type="button" id="settings-order-reset" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-light-surface-container-low text-light-primary font-label text-label-md hover:bg-light-surface-container transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">restart_alt</span>
+            <span>${tr('Kembalikan default')}</span>
+          </button>
+          <button type="button" id="settings-order-save" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">save</span>
+            <span>${tr('Simpan urutan')}</span>
+          </button>
+        </div>
+      </div>`);
+
+    const root = $('#modal-root');
+    const list = root.querySelector('#settings-order-list');
+    const buttonClass = 'w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary transition-colors disabled:opacity-60 disabled:cursor-not-allowed';
+
+    const paint = () => {
+      list.innerHTML = order.map((key, index) => {
+        const meta = SETTINGS_SECTION_META[key] || { label: key, icon: 'drag_indicator' };
+        const label = tr(meta.label);
+        return `
+          <div class="flex items-center justify-between gap-3 rounded-lg border border-light-outline-variant/60 bg-light-surface-container-lowest px-3 py-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="material-symbols-outlined text-[18px] text-light-primary" aria-hidden="true">${meta.icon}</span>
+              <span class="font-label text-label-md text-light-on-surface truncate">${esc(label)}</span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-order-up="${key}" title="${tr('Naikkan {name}', { name: label })}" aria-label="${tr('Naikkan {name}', { name: label })}" class="${buttonClass}" ${index === 0 ? 'disabled' : ''}>
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_upward</span>
+              </button>
+              <button type="button" data-order-down="${key}" title="${tr('Turunkan {name}', { name: label })}" aria-label="${tr('Turunkan {name}', { name: label })}" class="${buttonClass}" ${index === order.length - 1 ? 'disabled' : ''}>
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_downward</span>
+              </button>
+            </div>
+          </div>`;
+      }).join('');
+    };
+
+    list.addEventListener('click', (event) => {
+      const up = event.target.closest('[data-order-up]');
+      const down = event.target.closest('[data-order-down]');
+      const button = up || down;
+      if (!button || button.disabled) return;
+      const key = up ? button.getAttribute('data-order-up') : button.getAttribute('data-order-down');
+      const index = order.indexOf(key);
+      const nextIndex = index + (up ? -1 : 1);
+      if (index < 0 || nextIndex < 0 || nextIndex >= order.length) return;
+      [order[index], order[nextIndex]] = [order[nextIndex], order[index]];
+      paint();
+    });
+
+    root.querySelector('#settings-order-reset').addEventListener('click', () => {
+      order = defaultOrder.slice();
+      paint();
+    });
+
+    root.querySelector('#settings-order-save').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        const nextSettings = await api.updateSettings({ settingsOrder: order });
+        state.settings = nextSettings;
+        closeModal();
+        toast(tr('Urutan menu disimpan.'));
+        renderPengaturan();
+      } catch (err) {
+        button.disabled = false;
+        if (handleAuthError(err)) return;
+        toast(err.message, 'error');
+      }
+    });
+
+    paint();
+  }
+
   function settingsHTML(settings, categories) {
     const startDay = Number(settings.fiscalStartDay) || 1;
     const period = periodKeyForDate(todayStr(), startDay);
     const range = periodRangeLabel(period, startDay);
+    const orderEnabled = settings.settingsOrderEnabled === true;
 
     return `
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md items-start">
-        <div class="lg:col-span-7 flex flex-col gap-gutter-md">
+      <div class="flex flex-col gap-gutter-md">
+        ${orderEnabled ? `
+        <div class="bg-light-surface-container-lowest rounded-xl p-4 border border-light-outline-variant/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h2 class="font-title text-title-md text-light-on-surface">${tr('Urutan menu')}</h2>
+            <p class="font-body text-label-md text-light-on-surface-variant">${tr('Ubah urutan tampilan kartu pengaturan.')}</p>
+          </div>
+          <button type="button" id="settings-order-open" class="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-light-surface-container-low text-light-primary font-label text-label-md hover:bg-light-surface-container transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">swap_vert</span>
+            <span>${tr('Atur urutan')}</span>
+          </button>
+        </div>` : ''}
+
+      <div id="settings-grid" class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md items-start">
+        <div data-settings-column style="display:contents">
           <article class="bg-light-surface-container-lowest rounded-xl p-4 border border-light-outline-variant/50 flex flex-col gap-3">
             <header class="flex items-start justify-between gap-4">
               <div>
@@ -2378,7 +3077,8 @@
           </article>
         </div>
 
-        <article class="lg:col-span-5 bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/50 p-4 flex flex-col gap-3">
+        <div data-settings-column style="display:contents">
+        <article class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/50 p-4 flex flex-col gap-3">
           <header class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <h2 class="font-title text-title-md text-light-on-surface">${tr('Kategori')}</h2>
@@ -2400,6 +3100,31 @@
             </button>
           </div>
         </article>
+
+        <article class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant/50 p-4 flex flex-col gap-3">
+          <header class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <h2 class="font-title text-title-md text-light-on-surface">${tr('Nominal cepat')}</h2>
+              <p id="settings-quick-amount-count" class="font-body text-label-md text-light-on-surface-variant">${tr('{count} nominal cepat', { count: quickAmounts().length })}</p>
+            </div>
+            <div class="w-10 h-10 rounded-full bg-light-surface-container-low text-light-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">payments</span>
+            </div>
+          </header>
+          <p class="font-body text-label-md text-light-on-surface-variant">${tr('Atur nominal yang tampil sebagai tombol cepat saat mencatat transaksi.')}</p>
+          <div class="flex flex-col gap-2">
+            <button type="button" id="settings-manage-quick-amounts" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
+              <span>${tr('Kelola nominal cepat')}</span>
+            </button>
+            <button type="button" id="settings-add-quick-amount" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-light-surface-container-low text-light-primary font-label text-label-md hover:bg-light-surface-container transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+              <span>${tr('Tambah nominal')}</span>
+            </button>
+          </div>
+        </article>
+        </div>
+      </div>
       </div>`;
   }
 
@@ -2426,6 +3151,7 @@
       state.fiscalStartDay = Number(settings.fiscalStartDay) || 1;
       applyLanguage(settings.language || state.language);
       view().innerHTML = settingsHTML(settings, categories);
+      applySettingsCardOrder(settings);
     } catch (err) {
       if (token !== state.loadToken || handleAuthError(err)) return;
       view().innerHTML = errorView(err.message);
@@ -2547,10 +3273,14 @@
       });
     });
 
+    const settingsOrderOpen = $('#settings-order-open');
+    if (settingsOrderOpen) settingsOrderOpen.addEventListener('click', () => openSettingsOrderModal(state.settings));
     $('#settings-logout').addEventListener('click', logout);
 
     $('#settings-add-category').addEventListener('click', () => openCategoryModal());
     $('#settings-manage-categories').addEventListener('click', openCategoryManager);
+    $('#settings-add-quick-amount').addEventListener('click', () => openQuickAmountModal());
+    $('#settings-manage-quick-amounts').addEventListener('click', openQuickAmountManager);
 
     $('#csv-export').addEventListener('click', async () => {
       const btn = $('#csv-export');
@@ -3252,9 +3982,10 @@
           </label>
           <label class="flex flex-col gap-2">
             <span class="font-label text-label-md text-light-on-surface">${tr('Nominal (IDR)')}</span>
-            <div class="flex items-baseline gap-2 border-b border-light-outline-variant pb-2">
+            <div class="flex items-center gap-2 border-b border-light-outline-variant pb-2">
               <span class="font-headline text-headline-md text-light-on-surface-variant">Rp</span>
-              <input id="vehicle-expense-amount" name="amount" type="text" inputmode="numeric" placeholder="0" required value="${current.amount ? Number(current.amount).toLocaleString('id-ID') : ''}" class="w-full bg-transparent border-0 p-0 font-headline text-headline-md tabular-nums text-light-on-surface focus:ring-0 focus:outline-none">
+              <input id="vehicle-expense-amount" name="amount" type="text" inputmode="numeric" placeholder="0" required value="${current.amount ? Number(current.amount).toLocaleString('id-ID') : ''}" class="w-full min-w-0 bg-transparent border-0 p-0 font-headline text-headline-md tabular-nums text-light-on-surface focus:ring-0 focus:outline-none">
+              ${calculatorButtonHTML('vehicle-expense-amount')}
             </div>
           </label>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -3311,6 +4042,7 @@
     amountInput.addEventListener('input', () => {
       amountInput.value = formatDigitsInput(amountInput.value);
     });
+    bindCalculatorButtons(root);
     const typeSelect = $('#vehicle-expense-type');
     const fuelFields = $('#vehicle-fuel-fields');
     const categorySelect = form.querySelector('select[name="categoryId"]');
@@ -3561,7 +4293,7 @@
       const data = await api.me();
       state.user = data.user;
     } catch (err) {
-      window.location.href = 'login.html';
+      window.location.href = './';
       return;
     }
 

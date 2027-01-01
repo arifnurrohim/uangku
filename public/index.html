@@ -4,143 +4,324 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#00367A">
-  <title>UangKu — Pencatat Pengeluaran</title>
+  <meta name="description" content="UangKu membantu kamu mencatat pemasukan dan pengeluaran, menyusun anggaran, dan memahami pola keuangan pribadi dengan cepat.">
+  <title>UangKu — Catat, atur, dan pahami keuanganmu</title>
   <script>
     try { const theme = localStorage.getItem('uangku-theme') || 'catppuccin'; if (theme === 'dark' || theme === 'catppuccin') document.documentElement.classList.add('dark'); if (theme === 'catppuccin') document.documentElement.classList.add('catppuccin'); } catch (e) {}
   </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%2300367A'/%3E%3Ctext x='50' y='68' font-size='52' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'%3ERp%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Red+Hat+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Red+Hat+Mono:wght@500;600&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
   <link rel="stylesheet" href="assets/fontawesome/css/all.min.css?v=7.3.1">
-  <link rel="stylesheet" href="css/tailwind.css?v=20261212b">
+  <link rel="stylesheet" href="css/tailwind.css?v=20270101a">
 </head>
-<body>
-  <div id="boot" class="min-h-screen flex items-center justify-center text-light-on-surface-variant">
-    <div class="flex flex-col items-center gap-3">
-      <div class="w-10 h-10 rounded-full border-2 border-light-outline-variant border-t-light-primary animate-spin"></div>
-      <span class="font-body text-body-md" data-i18n="Memuat UangKu…">Memuat UangKu…</span>
-    </div>
-  </div>
+<body class="landing-page">
+  <div class="landing-wrap">
+    <header class="landing-header">
+      <div class="landing-container landing-header-inner">
+        <a href="./" class="landing-brand" aria-label="UangKu — beranda">
+          <span class="landing-logo"><span class="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span></span>
+          <span>UangKu</span>
+        </a>
 
-  <div id="shell" class="hidden min-h-screen flex bg-light-surface">
-    <aside class="hidden lg:flex w-64 shrink-0 min-h-screen bg-light-surface-container-lowest border-r border-light-outline-variant/60 p-6 flex-col justify-between gap-6">
-      <div class="flex flex-col gap-8">
-        <div class="flex items-center gap-3 px-2">
-          <div class="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">
-            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">account_balance_wallet</span>
-          </div>
-          <span class="font-headline text-headline-md text-light-on-surface">UangKu</span>
+        <nav class="landing-nav" aria-label="Navigasi halaman">
+          <a href="#fitur">Fitur</a>
+          <a href="#cara-kerja">Cara kerja</a>
+          <a href="#privasi">Privasi</a>
+        </nav>
+
+        <div class="landing-header-actions">
+          <a href="login.html" class="landing-link">Masuk</a>
+          <a href="register.html" class="landing-btn landing-btn-primary landing-btn-sm">Buat akun</a>
         </div>
+      </div>
+    </header>
 
-        <nav aria-label="Navigasi utama" data-i18n-aria="Navigasi utama">
-          <ul class="flex flex-col gap-1.5">
-            <li>
-              <a data-nav="ringkasan" href="#/ringkasan" class="flex items-center gap-3 px-4 py-2.5 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
-                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
-                <span data-i18n="Ringkasan">Ringkasan</span>
+    <main>
+      <section class="landing-hero">
+        <div class="landing-container landing-hero-grid">
+          <div class="landing-hero-copy">
+            <span class="landing-eyebrow"><span class="landing-eyebrow-dot" aria-hidden="true"></span>Keuangan pribadi, lebih terkendali</span>
+            <h1 class="landing-title">Catat pengeluaran, <span class="landing-title-accent">pahami uangmu.</span></h1>
+            <p class="landing-lead">UangKu membantu kamu mencatat pemasukan dan pengeluaran dengan cepat, menyusun anggaran, dan melihat ke mana uangmu pergi — tanpa ribet.</p>
+
+            <div class="landing-cta-row">
+              <a href="register.html" class="landing-btn landing-btn-primary landing-btn-lg">
+                <span>Mulai sekarang</span>
+                <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
               </a>
-            </li>
-            <li>
-              <a data-nav="transaksi" href="#/transaksi" class="flex items-center gap-3 px-4 py-2.5 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
-                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">receipt_long</span>
-                <span data-i18n="Riwayat transaksi">Riwayat transaksi</span>
+              <button id="landing-demo-btn" type="button" class="landing-btn landing-btn-secondary landing-btn-lg">
+                <span class="material-symbols-outlined" aria-hidden="true">play_circle</span>
+                <span>Coba demo</span>
+              </button>
+            </div>
+            <p id="landing-demo-error" class="landing-inline-error hidden" role="alert"></p>
+
+            <div class="landing-meta">
+              <span><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Gratis digunakan</span>
+              <span><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Demo tanpa daftar</span>
+              <span><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Bisa di HP &amp; desktop</span>
+            </div>
+          </div>
+
+          <div class="landing-hero-visual" role="img" aria-label="Contoh tampilan ringkasan keuangan UangKu dengan saldo, pemasukan, pengeluaran, anggaran makanan, dan daftar transaksi terbaru.">
+            <div class="landing-glow" aria-hidden="true"></div>
+            <div class="landing-preview">
+              <div class="landing-preview-top">
+                <div>
+                  <p class="landing-preview-label">Ringkasan bulan ini</p>
+                  <p class="landing-preview-balance">Rp 6.850.000</p>
+                </div>
+                <span class="landing-preview-badge"><span class="material-symbols-outlined" aria-hidden="true">trending_up</span>12%</span>
+              </div>
+
+              <div class="landing-preview-stats">
+                <div class="landing-preview-stat landing-stat-income">
+                  <span class="landing-preview-stat-icon"><span class="material-symbols-outlined" aria-hidden="true">south_west</span></span>
+                  <div>
+                    <p class="landing-preview-stat-label">Pemasukan</p>
+                    <p class="landing-preview-stat-value">Rp 9.200.000</p>
+                  </div>
+                </div>
+                <div class="landing-preview-stat landing-stat-expense">
+                  <span class="landing-preview-stat-icon"><span class="material-symbols-outlined" aria-hidden="true">north_east</span></span>
+                  <div>
+                    <p class="landing-preview-stat-label">Pengeluaran</p>
+                    <p class="landing-preview-stat-value">Rp 2.350.000</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="landing-preview-budget">
+                <div class="landing-preview-row">
+                  <span>Anggaran makanan</span>
+                  <span class="landing-preview-muted">68%</span>
+                </div>
+                <div class="landing-bar"><span style="width:68%"></span></div>
+              </div>
+
+              <div class="landing-preview-list">
+                <div class="landing-preview-item">
+                  <span class="landing-preview-item-icon landing-tone-secondary"><span class="material-symbols-outlined" aria-hidden="true">restaurant</span></span>
+                  <div class="landing-preview-item-main">
+                    <span class="landing-preview-item-title">Makan siang</span>
+                    <span class="landing-preview-item-sub">Hari ini · Makanan</span>
+                  </div>
+                  <span class="landing-preview-amount">−Rp 35.000</span>
+                </div>
+                <div class="landing-preview-item">
+                  <span class="landing-preview-item-icon landing-tone-primary"><span class="material-symbols-outlined" aria-hidden="true">directions_bus</span></span>
+                  <div class="landing-preview-item-main">
+                    <span class="landing-preview-item-title">Transportasi</span>
+                    <span class="landing-preview-item-sub">Kemarin · Transportasi</span>
+                  </div>
+                  <span class="landing-preview-amount">−Rp 18.000</span>
+                </div>
+                <div class="landing-preview-item">
+                  <span class="landing-preview-item-icon landing-tone-success"><span class="material-symbols-outlined" aria-hidden="true">payments</span></span>
+                  <div class="landing-preview-item-main">
+                    <span class="landing-preview-item-title">Gaji bulanan</span>
+                    <span class="landing-preview-item-sub">1 Des · Pemasukan</span>
+                  </div>
+                  <span class="landing-preview-amount landing-preview-amount-income">+Rp 8.500.000</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="landing-float-card">
+              <span class="landing-float-icon"><span class="material-symbols-outlined" aria-hidden="true">check</span></span>
+              <div>
+                <p class="landing-float-title">Transaksi tercatat</p>
+                <p class="landing-float-sub">Lebih cepat dengan nominal cepat</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="fitur" class="landing-section">
+        <div class="landing-container">
+          <div class="landing-section-heading">
+            <span class="landing-kicker">Fitur</span>
+            <h2 class="landing-section-title">Semua yang kamu butuhkan untuk mengatur uang</h2>
+            <p class="landing-section-lead">Dari catatan harian sampai evaluasi bulanan, semuanya ada dalam satu tempat.</p>
+          </div>
+
+          <div class="landing-feature-grid">
+            <article class="landing-feature">
+              <span class="landing-feature-icon landing-tone-primary"><span class="material-symbols-outlined" aria-hidden="true">bolt</span></span>
+              <h3>Catat dalam hitungan detik</h3>
+              <p>Gunakan nominal cepat dan kalkulator bawaan agar setiap transaksi selesai tanpa menghitung manual.</p>
+            </article>
+            <article class="landing-feature">
+              <span class="landing-feature-icon landing-tone-success"><span class="material-symbols-outlined" aria-hidden="true">savings</span></span>
+              <h3>Anggaran yang fleksibel</h3>
+              <p>Atur anggaran per kategori dan pilih tanggal mulai periode yang sesuai dengan pola pengeluaranmu.</p>
+            </article>
+            <article class="landing-feature">
+              <span class="landing-feature-icon landing-tone-secondary"><span class="material-symbols-outlined" aria-hidden="true">bar_chart</span></span>
+              <h3>Lihat pola bulanan</h3>
+              <p>Bandingkan pemasukan dan pengeluaran selama 6 atau 12 periode, lengkap dengan proporsi tiap kategori.</p>
+            </article>
+            <article class="landing-feature">
+              <span class="landing-feature-icon landing-tone-warning"><span class="material-symbols-outlined" aria-hidden="true">directions_car</span></span>
+              <h3>Pantau biaya kendaraan</h3>
+              <p>Catat BBM, servis, dan biaya lain. Pantau konsumsi bahan bakar serta pengingat ganti oli.</p>
+            </article>
+            <article class="landing-feature">
+              <span class="landing-feature-icon landing-tone-primary"><span class="material-symbols-outlined" aria-hidden="true">swap_vert</span></span>
+              <h3>Ekspor &amp; impor CSV</h3>
+              <p>Simpan cadangan seluruh transaksi ke CSV dan pulihkan kembali saat kamu membutuhkannya.</p>
+            </article>
+            <article class="landing-feature">
+              <span class="landing-feature-icon landing-tone-success"><span class="material-symbols-outlined" aria-hidden="true">shield</span></span>
+              <h3>Data tiap akun terpisah</h3>
+              <p>Setiap akun pengguna memiliki database sendiri, sehingga catatan keuanganmu tidak bercampur dengan akun lain.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="cara-kerja" class="landing-section landing-section-alt">
+        <div class="landing-container">
+          <div class="landing-section-heading">
+            <span class="landing-kicker">Cara kerja</span>
+            <h2 class="landing-section-title">Mulai rapi dalam tiga langkah</h2>
+            <p class="landing-section-lead">Tidak perlu setup rumit. Buat akun, catat, lalu biarkan UangKu merangkumnya untukmu.</p>
+          </div>
+
+          <div class="landing-steps">
+            <article class="landing-step">
+              <span class="landing-step-number">01</span>
+              <h3>Buat akun</h3>
+              <p>Cukup pilih username dan kata sandi. Ingin mencoba dulu? Gunakan akun demo langsung dari halaman ini.</p>
+            </article>
+            <article class="landing-step">
+              <span class="landing-step-number">02</span>
+              <h3>Catat &amp; atur</h3>
+              <p>Tambahkan pemasukan dan pengeluaran, atur kategori, lalu tentukan anggaran bulanan sesuai kebutuhan.</p>
+            </article>
+            <article class="landing-step">
+              <span class="landing-step-number">03</span>
+              <h3>Pahami polanya</h3>
+              <p>Buka ringkasan dan grafik untuk melihat ke mana uangmu pergi serta bagaimana perkembangannya tiap bulan.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="privasi" class="landing-section">
+        <div class="landing-container">
+          <div class="landing-privacy">
+            <div>
+              <span class="landing-kicker">Privasi</span>
+              <h2 class="landing-section-title">Datamu tetap milikmu</h2>
+              <p class="landing-section-lead">UangKu dirancang sederhana: catatan keuanganmu disimpan di server UangKu dan hanya dapat diakses dari akunmu sendiri.</p>
+            </div>
+            <div class="landing-privacy-list">
+              <div class="landing-privacy-item">
+                <span class="landing-privacy-icon"><span class="material-symbols-outlined" aria-hidden="true">database</span></span>
+                <div>
+                  <h3>Database terpisah per akun</h3>
+                  <p>Transaksi, anggaran, kendaraan, dan pengaturan setiap pengguna tersimpan di database akunnya sendiri.</p>
+                </div>
+              </div>
+              <div class="landing-privacy-item">
+                <span class="landing-privacy-icon"><span class="material-symbols-outlined" aria-hidden="true">timer</span></span>
+                <div>
+                  <h3>Demo otomatis dibersihkan</h3>
+                  <p>Akun demo bersifat sementara dan direset otomatis setelah 24 jam.</p>
+                </div>
+              </div>
+              <div class="landing-privacy-item">
+                <span class="landing-privacy-icon"><span class="material-symbols-outlined" aria-hidden="true">download</span></span>
+                <div>
+                  <h3>Cadangan bisa diunduh</h3>
+                  <p>Ekspor seluruh transaksi ke CSV kapan pun untuk arsip pribadi atau dipindahkan ke lembar kerja.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="landing-section landing-section-cta">
+        <div class="landing-container">
+          <div class="landing-bottom-cta">
+            <div>
+              <h2 class="landing-bottom-cta-title">Siap mulai merapikan keuangan?</h2>
+              <p class="landing-bottom-cta-lead">Buat akun gratis atau coba demo terlebih dahulu. Tidak ada yang perlu dipasang.</p>
+            </div>
+            <div class="landing-cta-row landing-cta-row-center">
+              <a href="register.html" class="landing-btn landing-btn-primary landing-btn-lg">
+                <span>Buat akun gratis</span>
+                <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
               </a>
-            </li>
-            <li data-feature="budget">
-              <a data-nav="anggaran" href="#/anggaran" class="flex items-center gap-3 px-4 py-2.5 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
-                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">pie_chart</span>
-                <span data-i18n="Anggaran kategori">Anggaran kategori</span>
-              </a>
-            </li>
-            <li>
-              <a data-nav="grafik" href="#/grafik" class="flex items-center gap-3 px-4 py-2.5 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
-                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bar_chart</span>
-                <span data-i18n="Grafik bulanan">Grafik bulanan</span>
-              </a>
-            </li>
-            <li data-feature="vehicle" class="hidden">
-              <a data-nav="kendaraan" href="#/kendaraan" class="flex items-center gap-3 px-4 py-2.5 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
-                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">directions_car</span>
-                <span data-i18n="Kendaraan">Kendaraan</span>
-              </a>
-            </li>
-            <li>
-              <a data-nav="pengaturan" href="#/pengaturan" class="flex items-center gap-3 px-4 py-2.5 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
-                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
-                <span data-i18n="Pengaturan">Pengaturan</span>
-              </a>
-            </li>
-          </ul>
+              <a href="login.html" class="landing-btn landing-btn-ghost landing-btn-lg">Sudah punya akun? Masuk</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="landing-footer">
+      <div class="landing-container landing-footer-inner">
+        <div class="landing-brand landing-brand-footer">
+          <span class="landing-logo"><span class="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span></span>
+          <span>UangKu</span>
+        </div>
+        <p>Pencatat keuangan pribadi yang sederhana dan cepat.</p>
+        <nav class="landing-footer-links" aria-label="Tautan footer">
+          <a href="#fitur">Fitur</a>
+          <a href="#cara-kerja">Cara kerja</a>
+          <a href="login.html">Masuk</a>
+          <a href="register.html">Buat akun</a>
         </nav>
       </div>
-
-      <div class="flex flex-col gap-3">
-        <div class="flex items-center gap-3 p-3 rounded-xl bg-light-surface-container-low">
-          <div id="user-initial" class="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg shrink-0">?</div>
-          <div class="flex flex-col min-w-0">
-            <span id="user-name" class="font-title text-label-lg text-light-on-surface truncate">…</span>
-            <span class="font-body text-label-sm text-light-on-surface-variant truncate" data-i18n="Keuangan pribadi">Keuangan pribadi</span>
-          </div>
-        </div>
-      </div>
-    </aside>
-
-    <div class="flex-1 flex flex-col min-w-0 pb-20 lg:pb-0">
-      <header class="px-4 sm:px-8 py-4 sm:py-6 flex items-center justify-between gap-3 border-b border-light-outline-variant/40 bg-light-surface">
-        <div class="min-w-0">
-          <span id="header-eyebrow" class="font-label text-label-md text-light-on-surface-variant">…</span>
-          <h1 id="header-title" class="font-headline text-headline-md sm:text-headline-lg text-light-on-surface truncate">…</h1>
-        </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <a id="header-add" href="#/catat" class="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-3 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2">
-            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
-            <span class="hidden sm:inline" data-i18n="Catat pengeluaran">Catat pengeluaran</span>
-          </a>
-        </div>
-      </header>
-
-      <a id="floating-add" href="#/catat" class="floating-add hidden items-center justify-center gap-2 px-5 py-3.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2" aria-label="Catat pengeluaran" data-i18n-aria="Catat pengeluaran">
-        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">add</span>
-        <span class="hidden sm:inline" data-i18n="Catat pengeluaran">Catat pengeluaran</span>
-      </a>
-
-      <main id="view" class="p-4 sm:p-8 max-w-6xl w-full mx-auto flex flex-col gap-gutter-lg"></main>
-    </div>
-
-    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-light-surface-container-lowest border-t border-light-outline-variant/60 flex items-stretch" aria-label="Navigasi bawah" data-i18n-aria="Navigasi bawah">
-      <a data-nav="ringkasan" href="#/ringkasan" class="flex-1 flex flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
-        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">dashboard</span>
-        <span class="font-label text-label-sm" data-i18n="Ringkasan">Ringkasan</span>
-      </a>
-      <a data-nav="transaksi" href="#/transaksi" class="flex-1 flex flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
-        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">receipt_long</span>
-        <span class="font-label text-label-sm" data-i18n="Riwayat">Riwayat</span>
-      </a>
-      <a data-nav="anggaran" data-feature="budget" href="#/anggaran" class="flex-1 flex flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
-        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">pie_chart</span>
-        <span class="font-label text-label-sm" data-i18n="Anggaran">Anggaran</span>
-      </a>
-      <a data-nav="grafik" href="#/grafik" class="flex-1 flex flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
-        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">bar_chart</span>
-        <span class="font-label text-label-sm" data-i18n="Grafik">Grafik</span>
-      </a>
-      <a data-nav="kendaraan" data-feature="vehicle" href="#/kendaraan" class="hidden flex flex-1 flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
-        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">directions_car</span>
-        <span class="font-label text-label-sm" data-i18n="Kendaraan">Kendaraan</span>
-      </a>
-      <a data-nav="pengaturan" href="#/pengaturan" class="flex-1 flex flex-col items-center gap-1 py-2.5 text-light-on-surface-variant">
-        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">settings</span>
-        <span class="font-label text-label-sm" data-i18n="Atur">Atur</span>
-      </a>
-    </nav>
+    </footer>
   </div>
 
-  <div id="toast-root" class="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 pointer-events-none"></div>
-  <div id="modal-root"></div>
+  <script src="js/api.js?v=20270101a"></script>
+  <script>
+    (function () {
+      const demoBtn = document.getElementById('landing-demo-btn');
+      const errorBox = document.getElementById('landing-demo-error');
 
-  <script src="js/api.js?v=20261212b"></script>
-  <script src="js/app.js?v=20261212b"></script>
+      function openApp() {
+        const hash = window.location.hash;
+        window.location.href = 'app.html' + (hash.indexOf('#/') === 0 ? hash : '');
+      }
+
+      function showError(message) {
+        errorBox.textContent = message;
+        errorBox.classList.remove('hidden');
+      }
+
+      api.me().then(openApp).catch(function () {});
+
+      if (!demoBtn) return;
+      demoBtn.addEventListener('click', async function () {
+        errorBox.classList.add('hidden');
+        demoBtn.disabled = true;
+        const label = demoBtn.querySelector('span:last-child');
+        const original = label.textContent;
+        label.textContent = 'Menyiapkan demo…';
+        try {
+          if (typeof api.demo === 'function') {
+            await api.demo();
+          } else {
+            await api.request('/api/auth/demo', { method: 'POST' });
+          }
+          openApp();
+        } catch (err) {
+          showError((err && err.message) || 'Gagal menyiapkan akun demo.');
+          demoBtn.disabled = false;
+          label.textContent = original;
+        }
+      });
+    })();
+  </script>
 </body>
 </html>

@@ -46,6 +46,18 @@ $adminUrl = $adminBase . '/';
 $loginUrl = $adminBase . '/login';
 
 $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+
+$publicHost = trim(explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_HOST'] ?? $_SERVER['HTTP_HOST'] ?? ''))[0]);
+if (preg_match('/^([a-z0-9.-]+):1133$/i', $publicHost, $publicHostMatch)) {
+    $publicQuery = (string) ($_SERVER['QUERY_STRING'] ?? '');
+    header(
+        'Location: https://' . $publicHostMatch[1] . $requestPath . ($publicQuery !== '' ? '?' . $publicQuery : ''),
+        true,
+        301
+    );
+    exit;
+}
+
 $relative = $requestPath;
 if (strpos($requestPath, $adminBase) === 0) {
     $relative = substr($requestPath, strlen($adminBase));
@@ -55,7 +67,7 @@ $isLoginPath = ($relative === '/login');
 
 function admin_page_user(string $dataDir): ?array
 {
-    if (empty($_SESSION['uid'])) {
+    if (empty($_SESSION['admin_uid'])) {
         return null;
     }
     try {
@@ -63,7 +75,7 @@ function admin_page_user(string $dataDir): ?array
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
         $stmt = $pdo->prepare('SELECT id, username, is_admin, created_at FROM users WHERE id = ?');
-        $stmt->execute([(int) $_SESSION['uid']]);
+        $stmt->execute([(int) $_SESSION['admin_uid']]);
         $row = $stmt->fetch();
         return $row === false ? null : $row;
     } catch (Throwable $e) {
@@ -72,11 +84,12 @@ function admin_page_user(string $dataDir): ?array
 }
 
 $sessionUser = admin_page_user($dataDir);
-if (empty($_SESSION['uid']) || $sessionUser === null) {
-    unset($_SESSION['uid']);
+if (empty($_SESSION['admin_uid']) || $sessionUser === null) {
+    unset($_SESSION['admin_uid']);
     $sessionUser = null;
 }
 $isAdmin = $sessionUser !== null && (int) $sessionUser['is_admin'] === 1;
+$hasRegularSession = !empty($_SESSION['uid']);
 
 function admin_page_escape(string $value): string
 {
@@ -92,40 +105,7 @@ function admin_page_assets(string $assetRoot, string $adminBase, string $version
     ];
 }
 
-$assets = admin_page_assets($assetRoot, $adminBase, '20261212c');
-
-if ($sessionUser !== null && !$isAdmin) {
-    http_response_code(403);
-    ?>
-<!doctype html>
-<html lang="id">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex,nofollow,noarchive">
-  <title>Akses ditolak — UangKu Admin</title>
-  <link rel="stylesheet" href="<?= admin_page_escape($assets['tailwind']) ?>">
-  <link rel="stylesheet" href="<?= admin_page_escape($assets['adminCss']) ?>">
-</head>
-<body class="admin-body">
-  <main class="admin-login">
-    <section class="login-card">
-      <div class="login-brand">
-        <span class="brand-mark">U</span>
-        <div>
-          <h1>Akses ditolak</h1>
-          <p>UangKu Admin</p>
-        </div>
-      </div>
-      <p class="login-hint">Akun ini tidak memiliki akses admin. Hubungi administrator jika ini sebuah kesalahan.</p>
-      <a class="btn btn-primary" href="<?= admin_page_escape($assetRoot . '/') ?>">Kembali ke UangKu</a>
-    </section>
-  </main>
-</body>
-</html>
-    <?php
-    exit;
-}
+$assets = admin_page_assets($assetRoot, $adminBase, '20261215a');
 
 if (!$isAdmin && !$isLoginPath) {
     header('Location: ' . $loginUrl, true, 302);
@@ -160,6 +140,9 @@ if (!$isAdmin && $isLoginPath) {
         </div>
       </div>
       <p class="login-hint">Masuk dengan akun yang memiliki akses administrator.</p>
+      <?php if ($hasRegularSession): ?>
+        <p class="login-hint">Kamu masih masuk sebagai akun regular. Masuk dengan akun administrator untuk membuka panel admin tanpa keluar dari sesi regular.</p>
+      <?php endif; ?>
       <form id="admin-login-form" novalidate>
         <p id="admin-login-error" class="login-error" role="alert"></p>
         <div class="field" style="margin-bottom:12px">
@@ -205,6 +188,7 @@ $navItems = [
     ['page' => 'transactions', 'label' => 'Transaksi', 'href' => $adminBase . '/transactions'],
     ['page' => 'vehicles', 'label' => 'Kendaraan', 'href' => $adminBase . '/vehicles'],
     ['page' => 'budgets', 'label' => 'Anggaran', 'href' => $adminBase . '/budgets'],
+    ['page' => 'settings', 'label' => 'Pengaturan', 'href' => $adminBase . '/settings'],
 ];
 ?>
 <!doctype html>

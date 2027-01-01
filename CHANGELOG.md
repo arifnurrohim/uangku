@@ -1,5 +1,91 @@
 # Changelog
 
+## [0.8.1] - 2027-01-01
+
+### Added
+
+- Input angka manual untuk level tangki setelah isi pada form transaksi baru.
+  Input tersinkron dua arah dengan slider, dibulatkan ke persen, dan dibatasi
+  pada rentang 0–100%.
+
+### Changed
+
+- Cache aset publik dinaikkan ke `20270101a`.
+
+## [0.8.0] - 2026-12-19
+
+### Added
+
+- Landing page publik di `/` yang tampil sebelum login, berisi ringkasan fitur,
+  cara kerja, informasi privasi, ajakan membuat akun, masuk, dan tombol coba demo.
+- Aplikasi utama dipindah ke `app.html`. Pengunjung yang sudah memiliki sesi
+  diarahkan otomatis dari landing page ke aplikasi.
+
+### Changed
+
+- Redirect setelah login, registrasi, dan demo menuju `app.html`.
+- Logout dan sesi yang kedaluwarsa mengembalikan pengguna ke landing page.
+- Halaman login dan registrasi kini mengikuti tema bawaan Catppuccin seperti
+  halaman lain, serta memiliki tautan kembali ke beranda.
+- Cache aset publik dinaikkan ke `20261215b`.
+
+## [0.7.2] - 2026-12-15
+
+### Changed
+
+- Kontrol urutan menu Pengaturan dipindah ke satu toggle global di
+  **Admin → Pengaturan**. Toggle berlaku untuk semua akun, termasuk akun baru,
+  dan menggantikan checkbox per akun.
+- Saat toggle global nonaktif, semua akun mengikuti urutan default admin serta
+  tidak dapat mengubah urutan sendiri. Saat aktif, semua akun dapat mengatur
+  urutan masing-masing.
+- Urutan custom yang pernah disimpan tetap dipertahankan dan aktif kembali bila
+  toggle global dinyalakan lagi.
+- Cache aset admin dinaikkan ke `20261215a`.
+
+## [0.7.1] - 2026-12-15
+
+### Changed
+
+- Login admin kini memakai sesi terpisah dari pengguna regular
+  (`admin_uid`). Membuka `/admin` dengan akun regular tidak lagi menampilkan
+  halaman **Akses ditolak**, tetapi mengarahkan ke form login administrator.
+- Login dan logout admin tidak mengubah sesi publik pengguna regular. Setelah
+  logout admin, sesi regular tetap aktif dan pengguna dapat kembali ke UangKu.
+
+### Fixed
+
+- Akun regular yang sudah masuk dapat login ulang sebagai administrator dari
+  `/admin/login` tanpa harus keluar dari sesi publik terlebih dahulu.
+
+## [0.7.0] - 2026-12-14
+
+### Added
+
+- Nominal cepat transaksi kini dapat diubah per akun dari Pengaturan:
+  tambah, edit, hapus, dan atur hingga 12 nominal. Bawaan akun baru:
+  `25.000`, `50.000`, `100.000`, dan `250.000`.
+- Tombol kalkulator pada input nominal transaksi, edit transaksi, anggaran,
+  biaya kendaraan, dan nominal cepat. Kalkulator mendukung operasi
+  `+`, `−`, `×`, `÷`, desimal, dan tanda negatif.
+- Nominal cepat juga tampil di dialog edit transaksi.
+- Urutan kartu halaman Pengaturan kini dapat diatur per pengguna. Admin dapat
+  menetapkan urutan default global, dan seluruh kartu dapat dipindah.
+- Admin dapat mengaktifkan atau menonaktifkan urutan menu per akun. Default
+  nonaktif; saat nonaktif, urutan mengikuti default admin dan kontrol urutan
+  disembunyikan dari pengguna.
+
+### Changed
+
+- Pengaturan nominal cepat memakai dialog ringkas seperti **Kelola kategori**.
+- Cache aset publik dinaikkan ke `20261214c` dan aset admin ke `20261214b`.
+
+### Fixed
+
+- Redirect admin yang masih membawa port internal Web Station `:1133` kini
+  dinormalisasi ke origin HTTPS publik tanpa port, baik lewat Host header
+  maupun `X-Forwarded-Host`.
+
 ## [0.6.1] - 2026-12-12
 
 ### Changed

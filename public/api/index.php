@@ -28,6 +28,12 @@ const DEFAULT_CATEGORIES = [
     ['Tagihan & Utilitas', 'receipt_long', 'primary'],
     ['Belanja Harian', 'shopping_bag', 'primary'],
 ];
+const DEFAULT_QUICK_AMOUNTS = [25000, 50000, 100000, 250000];
+const MAX_QUICK_AMOUNTS = 12;
+const SETTINGS_SECTION_KEYS = [
+    'budgetPeriod', 'features', 'appearance', 'addButton', 'language',
+    'csv', 'session', 'categories', 'quickAmounts',
+];
 
 $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
@@ -162,15 +168,86 @@ function normalize_add_button_position($value): ?string
     return in_array($position, ['header', 'right', 'left'], true) ? $position : null;
 }
 
+function normalize_settings_order($value): ?array
+{
+    if (!is_array($value) || array_values($value) !== $value) {
+        return null;
+    }
+    $order = [];
+    foreach ($value as $key) {
+        if (!is_string($key) || !in_array($key, SETTINGS_SECTION_KEYS, true)) {
+            return null;
+        }
+        if (!in_array($key, $order, true)) {
+            $order[] = $key;
+        }
+    }
+    foreach (SETTINGS_SECTION_KEYS as $key) {
+        if (!in_array($key, $order, true)) {
+            $order[] = $key;
+        }
+    }
+    return $order;
+}
+
+function global_settings_order(): array
+{
+    static $order = null;
+    if (is_array($order)) {
+        return $order;
+    }
+    $raw = app_meta_get(db(), 'settings_order');
+    $decoded = $raw === null || $raw === '' ? null : json_decode($raw, true);
+    $order = normalize_settings_order($decoded) ?? SETTINGS_SECTION_KEYS;
+    return $order;
+}
+
+function global_settings_order_enabled(): bool
+{
+    static $enabled = null;
+    if (is_bool($enabled)) {
+        return $enabled;
+    }
+    $enabled = app_meta_get(db(), 'settings_order_global_enabled') === '1';
+    return $enabled;
+}
+
+function normalize_quick_amounts($value): ?array
+{
+    if (!is_array($value) || array_values($value) !== $value) {
+        return null;
+    }
+    $amounts = [];
+    foreach ($value as $item) {
+        $amount = require_int($item, 1, 999999999999999);
+        if ($amount === null) {
+            return null;
+        }
+        if (!in_array($amount, $amounts, true)) {
+            $amounts[] = $amount;
+        }
+    }
+    return count($amounts) <= MAX_QUICK_AMOUNTS ? $amounts : null;
+}
+
+function quick_amounts_from_setting($value): array
+{
+    $decoded = json_decode((string) $value, true);
+    return normalize_quick_amounts($decoded) ?? DEFAULT_QUICK_AMOUNTS;
+}
+
 function feature_settings(int $userId): array
 {
     $stmt = account_db($userId)->prepare(
         'SELECT fiscal_start_day, budget_enabled, vehicle_enabled,
-                transaction_time_enabled, language, add_button_position
+                transaction_time_enabled, language, add_button_position,
+                quick_amounts, settings_order
            FROM user_settings WHERE user_id = ?'
     );
     $stmt->execute([$userId]);
     $row = $stmt->fetch();
+    $globalOrder = global_settings_order();
+    $orderEnabled = global_settings_order_enabled();
     if ($row === false) {
         return [
             'fiscalStartDay' => 1,
@@ -179,9 +256,21 @@ function feature_settings(int $userId): array
             'transactionTimeEnabled' => false,
             'language' => 'id',
             'addButtonPosition' => 'right',
+            'quickAmounts' => DEFAULT_QUICK_AMOUNTS,
+            'settingsOrderRaw' => [],
+            'settingsOrder' => $globalOrder,
+            'settingsOrderDefault' => $globalOrder,
+            'settingsOrderCustom' => false,
+            'settingsOrderEnabled' => $orderEnabled,
         ];
     }
 
+    $rawOrder = json_decode((string) ($row['settings_order'] ?? ''), true);
+    $userOrder = [];
+    if (is_array($rawOrder) && $rawOrder !== [] && array_values($rawOrder) === $rawOrder) {
+        $userOrder = normalize_settings_order($rawOrder) ?? [];
+    }
+    $customOrder = $orderEnabled && $userOrder !== [] ? $userOrder : null;
     return [
         'fiscalStartDay' => valid_fiscal_day($row['fiscal_start_day']) ?? 1,
         'budgetEnabled' => (bool) ((int) $row['budget_enabled']),
@@ -189,6 +278,12 @@ function feature_settings(int $userId): array
         'transactionTimeEnabled' => (bool) ((int) $row['transaction_time_enabled']),
         'language' => normalize_language($row['language'] ?? 'id') ?? 'id',
         'addButtonPosition' => normalize_add_button_position($row['add_button_position'] ?? 'right') ?? 'right',
+        'quickAmounts' => quick_amounts_from_setting($row['quick_amounts'] ?? json_encode(DEFAULT_QUICK_AMOUNTS)),
+        'settingsOrderRaw' => $userOrder,
+        'settingsOrder' => $customOrder ?? $globalOrder,
+        'settingsOrderDefault' => $globalOrder,
+        'settingsOrderCustom' => $customOrder !== null,
+        'settingsOrderEnabled' => $orderEnabled,
     ];
 }
 
@@ -283,6 +378,11 @@ function settings_payload(int $userId): array
         'transactionTimeEnabled' => $features['transactionTimeEnabled'],
         'language' => $features['language'],
         'addButtonPosition' => $features['addButtonPosition'],
+        'quickAmounts' => $features['quickAmounts'],
+        'settingsOrder' => $features['settingsOrder'],
+        'settingsOrderDefault' => $features['settingsOrderDefault'],
+        'settingsOrderCustom' => $features['settingsOrderCustom'],
+        'settingsOrderEnabled' => $features['settingsOrderEnabled'],
     ];
 }
 
@@ -603,6 +703,9 @@ function account_migrate(PDO $pdo): void
             transaction_time_enabled INTEGER NOT NULL DEFAULT 0,
             language                 TEXT NOT NULL DEFAULT \'id\',
             add_button_position      TEXT NOT NULL DEFAULT \'right\',
+            quick_amounts            TEXT NOT NULL DEFAULT \'[25000,50000,100000,250000]\',
+            settings_order           TEXT NOT NULL DEFAULT \'\',
+            settings_order_enabled   INTEGER NOT NULL DEFAULT 0,
             updated_at               TEXT NOT NULL DEFAULT (datetime(\'now\'))
         )',
     ];
@@ -618,6 +721,9 @@ function account_migrate(PDO $pdo): void
         'transaction_time_enabled' => 'INTEGER NOT NULL DEFAULT 0',
         'language' => "TEXT NOT NULL DEFAULT 'id'",
         'add_button_position' => "TEXT NOT NULL DEFAULT 'right'",
+        'quick_amounts' => "TEXT NOT NULL DEFAULT '[25000,50000,100000,250000]'",
+        'settings_order' => "TEXT NOT NULL DEFAULT ''",
+        'settings_order_enabled' => 'INTEGER NOT NULL DEFAULT 0',
     ];
     foreach ($settingsAdd as $name => $definition) {
         if (!in_array($name, $settingsNames, true)) {
@@ -713,7 +819,8 @@ function migrate_legacy_accounts(PDO $pdo): void
         ]);
         copy_legacy_rows($pdo, $account, 'user_settings', $userId, [
             'user_id', 'fiscal_start_day', 'budget_enabled', 'vehicle_enabled',
-            'transaction_time_enabled', 'language', 'add_button_position', 'updated_at',
+            'transaction_time_enabled', 'language', 'add_button_position',
+            'quick_amounts', 'settings_order', 'settings_order_enabled', 'updated_at',
         ]);
         $account->exec('PRAGMA foreign_keys = ON');
     }
@@ -2356,6 +2463,8 @@ try {
         $transactionTimeEnabled = $current['transactionTimeEnabled'];
         $language = $current['language'];
         $addButtonPosition = $current['addButtonPosition'];
+        $quickAmounts = $current['quickAmounts'];
+        $settingsOrder = $current['settingsOrderRaw'];
 
         if (array_key_exists('fiscalStartDay', $body)) {
             $startDay = valid_fiscal_day($body['fiscalStartDay']);
@@ -2393,13 +2502,34 @@ try {
                 respond(['error' => 'Posisi tombol tambah tidak valid.'], 400);
             }
         }
+        if (array_key_exists('quickAmounts', $body)) {
+            $quickAmounts = normalize_quick_amounts($body['quickAmounts']);
+            if ($quickAmounts === null) {
+                respond(['error' => 'Nominal cepat tidak valid. Maksimal 12 nominal positif tanpa duplikat.'], 400);
+            }
+        }
+        if (array_key_exists('settingsOrder', $body) && !$current['settingsOrderEnabled']) {
+            respond(['error' => 'Fitur urutan menu belum diaktifkan admin.'], 403);
+        }
+        if (array_key_exists('settingsOrder', $body)) {
+            if (!is_array($body['settingsOrder']) || array_values($body['settingsOrder']) !== $body['settingsOrder']) {
+                respond(['error' => 'Urutan menu pengaturan tidak valid.'], 400);
+            }
+            $settingsOrder = $body['settingsOrder'] === []
+                ? []
+                : (normalize_settings_order($body['settingsOrder']) ?? []);
+            if ($body['settingsOrder'] !== [] && $settingsOrder === []) {
+                respond(['error' => 'Urutan menu pengaturan tidak valid.'], 400);
+            }
+        }
 
         $pdo = account_db((int) $user['id']);
         $stmt = $pdo->prepare(
             'INSERT INTO user_settings
                 (user_id, fiscal_start_day, budget_enabled, vehicle_enabled,
-                 transaction_time_enabled, language, add_button_position, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, datetime(\'now\'))
+                 transaction_time_enabled, language, add_button_position,
+                 quick_amounts, settings_order, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime(\'now\'))
              ON CONFLICT (user_id) DO UPDATE SET
                fiscal_start_day = excluded.fiscal_start_day,
                budget_enabled = excluded.budget_enabled,
@@ -2407,11 +2537,15 @@ try {
                transaction_time_enabled = excluded.transaction_time_enabled,
                language = excluded.language,
                add_button_position = excluded.add_button_position,
+               quick_amounts = excluded.quick_amounts,
+               settings_order = excluded.settings_order,
                updated_at = excluded.updated_at'
         );
         $stmt->execute([
             $user['id'], $startDay, $budgetEnabled ? 1 : 0, $vehicleEnabled ? 1 : 0,
             $transactionTimeEnabled ? 1 : 0, $language, $addButtonPosition,
+            json_encode($quickAmounts, JSON_UNESCAPED_SLASHES),
+            $settingsOrder === [] ? '' : json_encode($settingsOrder, JSON_UNESCAPED_SLASHES),
         ]);
 
         respond(settings_payload($user['id']));

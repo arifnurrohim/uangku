@@ -3,18 +3,19 @@ declare(strict_types=1);
 
 function admin_session_user(): array
 {
-    if (empty($_SESSION['uid'])) {
+    if (empty($_SESSION['admin_uid'])) {
         respond(['error' => 'Silakan masuk sebagai admin.'], 401);
     }
 
     $stmt = db()->prepare('SELECT id, username, is_admin, created_at FROM users WHERE id = ?');
-    $stmt->execute([(int) $_SESSION['uid']]);
+    $stmt->execute([(int) $_SESSION['admin_uid']]);
     $row = $stmt->fetch();
     if ($row === false) {
-        unset($_SESSION['uid']);
+        unset($_SESSION['admin_uid']);
         respond(['error' => 'Sesi admin tidak ditemukan. Silakan masuk kembali.'], 401);
     }
     if ((int) $row['is_admin'] !== 1) {
+        unset($_SESSION['admin_uid']);
         respond(['error' => 'Akses ditolak. Akun ini bukan admin.'], 403);
     }
 
@@ -71,7 +72,7 @@ function admin_audit(string $action, string $entity, ?int $entityId = null, stri
              VALUES (?, ?, ?, ?, ?)'
         );
         $stmt->execute([
-            empty($_SESSION['uid']) ? null : (int) $_SESSION['uid'],
+            empty($_SESSION['admin_uid']) ? null : (int) $_SESSION['admin_uid'],
             cut($action, 40),
             cut($entity, 40),
             $entityId,
@@ -901,7 +902,7 @@ function admin_dispatch(string $method, string $route): void
         }
 
         session_regenerate_id(true);
-        $_SESSION['uid'] = (int) $user['id'];
+        $_SESSION['admin_uid'] = (int) $user['id'];
         unset($_SESSION['admin_csrf']);
         $csrf = admin_csrf_token();
         admin_audit('login', 'admin', (int) $user['id'], 'Login admin berhasil');
@@ -925,12 +926,8 @@ function admin_dispatch(string $method, string $route): void
     if ($route === 'admin/auth/logout' && $method === 'POST') {
         admin_require_csrf();
         admin_audit('logout', 'admin', $admin['id'], 'Logout admin');
-        $_SESSION = [];
-        if (ini_get('session.use_cookies')) {
-            $params = session_get_cookie_params();
-            setcookie(session_name(), '', time() - 42000, $params['path'], $params['domain'] ?? '', (bool) ($GLOBALS['isHttps'] ?? false), true);
-        }
-        session_destroy();
+        unset($_SESSION['admin_uid'], $_SESSION['admin_csrf']);
+        session_regenerate_id(true);
         respond(['ok' => true]);
     }
 
@@ -987,6 +984,49 @@ function admin_dispatch(string $method, string $route): void
                 'createdAt' => (string) $row['created_at'],
                 'username' => (string) ($row['username'] ?? ''),
             ], $recentAudit),
+        ]);
+    }
+
+    if ($route === 'admin/settings' && $method === 'GET') {
+        respond([
+            'settingsOrder' => global_settings_order(),
+            'defaultOrder' => SETTINGS_SECTION_KEYS,
+            'settingsOrderEnabled' => global_settings_order_enabled(),
+        ]);
+    }
+
+    if ($route === 'admin/settings' && $method === 'PUT') {
+        $body = json_body();
+        $hasOrder = array_key_exists('settingsOrder', $body);
+        $hasEnabled = array_key_exists('settingsOrderEnabled', $body);
+        if (!$hasOrder && !$hasEnabled) {
+            respond(['error' => 'Tidak ada pengaturan yang diubah.'], 400);
+        }
+
+        $order = null;
+        if ($hasOrder) {
+            $order = normalize_settings_order($body['settingsOrder'] ?? null);
+            if ($order === null) {
+                respond(['error' => 'Urutan menu pengaturan tidak valid.'], 400);
+            }
+            app_meta_set($pdo, 'settings_order', json_encode($order, JSON_UNESCAPED_SLASHES));
+        }
+
+        $enabled = global_settings_order_enabled();
+        if ($hasEnabled) {
+            $value = bool_value($body['settingsOrderEnabled']);
+            if ($value === null) {
+                respond(['error' => 'Nilai pengaturan urutan menu tidak valid.'], 400);
+            }
+            $enabled = $value;
+            app_meta_set($pdo, 'settings_order_global_enabled', $enabled ? '1' : '0');
+        }
+
+        admin_audit('update', 'settings', null, 'Mengubah pengaturan urutan menu pengaturan');
+        respond([
+            'settingsOrder' => $order ?? global_settings_order(),
+            'defaultOrder' => SETTINGS_SECTION_KEYS,
+            'settingsOrderEnabled' => $enabled,
         ]);
     }
 

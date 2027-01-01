@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#00367A">
   <title>Masuk — UangKu</title>
   <script>
-    try { if (localStorage.getItem('uangku-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
+    try { const theme = localStorage.getItem('uangku-theme') || 'catppuccin'; if (theme === 'dark' || theme === 'catppuccin') document.documentElement.classList.add('dark'); if (theme === 'catppuccin') document.documentElement.classList.add('catppuccin'); } catch (e) {}
   </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%2300367A'/%3E%3Ctext x='50' y='68' font-size='52' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'%3ERp%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -14,7 +14,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Red+Hat+Mono:wght@500;600&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
   <link rel="stylesheet" href="assets/fontawesome/css/all.min.css?v=7.3.1">
-  <link rel="stylesheet" href="css/tailwind.css?v=20261212b">
+  <link rel="stylesheet" href="css/tailwind.css?v=20270101a">
 </head>
 <body class="min-h-screen bg-light-surface">
   <main class="min-h-screen flex items-center justify-center p-4 sm:p-8">
@@ -73,10 +73,13 @@
         Belum punya akun?
         <a href="register.html" class="font-label text-label-md text-light-primary hover:underline">Buat akun baru</a>
       </p>
+      <p class="text-center font-body text-label-md text-light-on-surface-variant">
+        <a href="./" class="font-label text-label-md text-light-primary hover:underline">Kembali ke beranda</a>
+      </p>
     </div>
   </main>
 
-  <script src="js/api.js?v=20261212b"></script>
+  <script src="js/api.js?v=20270101a"></script>
   <script>
     (function () {
       const form = document.getElementById('login-form');
@@ -84,7 +87,7 @@
       const submitBtn = document.getElementById('submit-btn');
       const demoBtn = document.getElementById('demo-btn');
 
-      api.me().then(() => { window.location.href = './'; }).catch(function () {});
+      api.me().then(() => { window.location.href = 'app.html'; }).catch(function () {});
 
       function showError(message) {
         errorBox.textContent = message;
@@ -97,7 +100,7 @@
         submitBtn.querySelector('span').textContent = 'Memproses…';
         try {
           await api.login(username, password);
-          window.location.href = './';
+          window.location.href = 'app.html';
         } catch (err) {
           showError(err.message);
           submitBtn.disabled = false;
@@ -129,7 +132,7 @@
           } else {
             await api.request('/api/auth/demo', { method: 'POST' });
           }
-          window.location.href = './';
+          window.location.href = 'app.html';
         } catch (err) {
           showError(err.message);
           demoBtn.disabled = false;

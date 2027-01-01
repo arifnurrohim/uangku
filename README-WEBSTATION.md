@@ -15,6 +15,9 @@ HTML + Tailwind + JavaScript murni yang sudah dikompilasi.
 
 ## Fitur terbaru
 
+- **Landing page publik**: halaman awal `/` menampilkan ringkasan fitur,
+  ajakan membuat akun, masuk, dan tombol coba demo. Aplikasi utama dilayani dari
+  `app.html`; pengunjung yang sudah login diarahkan otomatis ke aplikasi.
 - **Periode anggaran fleksibel**: mulai tanggal **1–31** (custom). Label periode
   mengikuti bulan mulai (contoh: 25 Des–24 Jan = Desember). Untuk tanggal 29–31,
   jika bulan lebih pendek maka mulai otomatis memakai hari terakhir bulan itu.
@@ -35,9 +38,16 @@ HTML + Tailwind + JavaScript murni yang sudah dikompilasi.
 - **Pengaturan ringkas**: daftar kategori tidak ditampilkan penuh di halaman.
   Gunakan tombol **Kelola kategori** untuk membuka dialog edit/hapus/tambah
   kategori.
+- **Nominal cepat**: tombol nominal pada form transaksi dapat diatur per akun
+  lewat **Kelola nominal cepat**. Tambah, edit, atau hapus hingga 12 nominal;
+  bawaan akun baru adalah Rp 25.000, Rp 50.000, Rp 100.000, dan Rp 250.000.
+- **Kalkulator nominal**: tombol kalkulator di samping input nominal membuka
+  keypad untuk menghitung `+`, `−`, `×`, `÷`, desimal, dan hasil sebelum
+  dimasukkan ke transaksi, anggaran, atau biaya kendaraan.
 - **Kendaraan**: catat BBM, konsumsi L/100km, servis, ganti oli, dan biaya lain.
   Tersedia ringkasan biaya, riwayat BBM, serta pengingat oli berdasarkan kilometer
-  dan tanggal.
+  dan tanggal. Pada transaksi baru, level tangki setelah isi dapat diatur lewat
+  slider atau input angka manual yang saling tersinkron.
 - **Tema terang/gelap/Catppuccin** dengan preferensi tersimpan di `localStorage`
   per perangkat (default **Catppuccin Mocha**). Semua halaman memakai warna
   semantik yang sama.
@@ -62,7 +72,8 @@ HTML + Tailwind + JavaScript murni yang sudah dikompilasi.
 ```
 uangku-web/
 ├─ public/              <- document root web (satu-satunya folder yang diakses publik)
-│  ├─ index.html
+│  ├─ index.html        <- landing page publik
+│  ├─ app.html          <- aplikasi utama (setelah login)
 │  ├─ login.html
 │  ├─ register.html
 │  ├─ css/tailwind.css
@@ -178,7 +189,7 @@ atur **Reverse Proxy** di Control Panel, lalu arahkan ke port Web Service terseb
   (batas jumlah, default 50). Jika environment mendukung, bisa juga lewat
   variabel `UANGKU_DEMO_TTL_HOURS` dan `UANGKU_DEMO_MAX`.
 - Ingin mematikan demo publik? Set `DISABLE_DEMO=1` pada environment PHP, atau
-  kosongkan tombol demo di `public/login.html`.
+  kosongkan tombol demo di `public/login.html` dan `public/index.html`.
 - Akun lama `demo / demo` dari versi sebelumnya tidak dibuat pada instalasi baru.
   Jika masih ada, dapat dihapus dengan `bin/remove-demo.php`.
 
@@ -192,19 +203,27 @@ https://domain-anda/admin
 
 Kedua bentuk `/admin` dan `/admin/` didukung. `DirectorySlash Off` di
 `public/.htaccess` mencegah Synology mengalihkan `/admin` ke URL HTTP dengan
-port internal Web Station.
+port internal Web Station. Jika Host atau `X-Forwarded-Host` masih membawa
+`:1133`, admin mengalihkannya ke origin HTTPS publik tanpa port.
 
 Aturan akses:
 
-- Belum login: `/admin` dan `/admin/*` diarahkan ke `/admin/login`.
-- Login sebagai non-admin: halaman admin dan API admin mengembalikan **403**.
+- Belum login atau belum login admin: `/admin` dan `/admin/*` diarahkan ke
+  `/admin/login`.
+- Akun regular yang sedang masuk tetap dapat membuka `/admin/login` dan melihat
+  form login administrator. Login admin memakai sesi terpisah (`admin_uid`) dan
+  tidak mengubah sesi publik (`uid`).
+- Login dengan akun non-admin ditolak dengan pesan **Akun ini bukan admin**;
+  akun regular tidak memperoleh akses admin.
 - Hanya akun dengan `users.is_admin = 1` yang dapat masuk.
 - API admin memakai cookie session + token CSRF; token Bearer mobile tidak dapat
-  dipakai untuk endpoint admin.
+  dipakai untuk endpoint admin. Tanpa sesi admin, API admin mengembalikan 401.
+- Logout admin hanya menghapus sesi admin; sesi publik regular tetap aktif.
 
 Fitur admin: ringkasan sistem, kelola akun (cari/filter/pagination, buat, edit,
 hapus, reset password, atur akses admin), kategori, transaksi, kendaraan,
-anggaran, dan audit log aktivitas admin.
+anggaran, urutan menu pengaturan global, toggle global urutan menu untuk semua
+akun, dan audit log aktivitas admin.
 
 Admin pertama dibuat otomatis saat database dimigrasi dan belum ada akun admin:
 
@@ -217,7 +236,7 @@ Baca file tersebut, login, lalu **segera ganti password** lewat menu
 **Akun → Edit** dan hapus file `data/admin-initial-password.txt`. Jika database
 sudah punya admin, seed tidak menimpa password akun yang ada.
 
-Aset admin memakai versi `?v=20261212c` di `public/admin/index.php`. Jika
+Aset admin memakai versi `?v=20261215a` di `public/admin/index.php`. Jika
 `admin.css` atau `admin.js` diubah, naikkan versi tersebut agar browser tidak
 memakai file lama.
 
@@ -227,10 +246,11 @@ memakai file lama.
 2. Timpa folder `public/`, `bin/`, dan `README-WEBSTATION.md` dengan versi baru.
    **Jangan menghapus atau menimpa folder `data/`**.
 3. Jika memakai Cloudflare, buka dashboard Cloudflare → **Caching → Purge Cache**
-   (Purge Everything), minimal untuk `/js/*`, `/css/*`, dan `/login.html`.
+   (Purge Everything), minimal untuk `/`, `/app.html`, `/js/*`, `/css/*`,
+   `/login.html`, dan `/register.html`.
 4. Buka situs, lalu **hard reload**: `Ctrl+Shift+R` (desktop) atau hapus data situs
    di browser mobile.
-5. File HTML versi ini memakai `?v=20261212b` pada CSS/JS dan `?v=7.3.1` pada
+5. File HTML versi ini memakai `?v=20270101a` pada CSS/JS dan `?v=7.3.1` pada
    Font Awesome untuk membantu menghindari cache lama. Jika mengubah file JS/CSS
    lagi, naikkan nilai `v`.
 
@@ -309,8 +329,13 @@ Lalu cek login, ringkasan, tambah transaksi, anggaran, grafik, pengaturan,
 kategori, serta ekspor/impor CSV dari UI. Cek juga panel admin:
 
 - Buka `/admin` tanpa login → harus diarahkan ke `/admin/login`.
-- Login sebagai akun biasa → harus mendapat **403**.
+- Buka `/admin` saat masuk sebagai akun biasa → diarahkan ke form login admin;
+  mencoba login dengan akun biasa → pesan **Akun ini bukan admin**.
 - Login sebagai admin → dashboard admin tampil.
+- Setelah login admin, buka situs publik → sesi akun regular sebelumnya tetap
+  aktif. Logout admin juga tidak menghapus sesi regular tersebut.
+- **Admin → Pengaturan** → toggle urutan menu nonaktif: akun lama dan baru
+  mengikuti urutan admin; toggle aktif: urutan custom pengguna dapat dipakai.
 
 Endpoint tambahan:
 
