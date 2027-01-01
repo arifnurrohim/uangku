@@ -46,8 +46,10 @@ HTML + Tailwind + JavaScript murni yang sudah dikompilasi.
   dimasukkan ke transaksi, anggaran, atau biaya kendaraan.
 - **Kendaraan**: catat BBM, konsumsi L/100km, servis, ganti oli, dan biaya lain.
   Tersedia ringkasan biaya, riwayat BBM, serta pengingat oli berdasarkan kilometer
-  dan tanggal. Pada transaksi baru, level tangki setelah isi dapat diatur lewat
-  slider atau input angka manual yang saling tersinkron.
+  dan tanggal. Pada transaksi baru dan modal biaya kendaraan, level tangki
+  setelah isi diisi dalam liter lewat slider atau input angka manual yang
+  saling tersinkron. Nilai liter dikonversi ke persen memakai kapasitas tangki
+  kendaraan; atur **Kapasitas tangki (L)** terlebih dahulu di menu Kendaraan.
 - **Tema terang/gelap/Catppuccin** dengan preferensi tersimpan di `localStorage`
   per perangkat (default **Catppuccin Mocha**). Semua halaman memakai warna
   semantik yang sama.
@@ -250,7 +252,7 @@ memakai file lama.
    `/login.html`, dan `/register.html`.
 4. Buka situs, lalu **hard reload**: `Ctrl+Shift+R` (desktop) atau hapus data situs
    di browser mobile.
-5. File HTML versi ini memakai `?v=20270101a` pada CSS/JS dan `?v=7.3.1` pada
+5. File HTML versi ini memakai `?v=20270101b` pada CSS/JS dan `?v=7.3.1` pada
    Font Awesome untuk membantu menghindari cache lama. Jika mengubah file JS/CSS
    lagi, naikkan nilai `v`.
 
@@ -357,13 +359,16 @@ Kategori dapat dihubungkan ke kendaraan lewat `POST ?r=categories` atau
 `PUT ?r=categories/1` dengan field `vehicleId`. Kirim `vehicleId: null` untuk
 melepas hubungan. Saat kategori sudah terhubung, `POST ?r=transactions` menerima
 field tambahan `vehicleExpenseType`, `odometer`, `liters`, `fuelLevelPercent`,
-dan `fullTank`; kendaraan mengikuti kategori tersebut.
+dan `fullTank`; kendaraan mengikuti kategori tersebut. Antarmuka web mengisi
+level tangki dalam liter lalu mengirim hasil konversinya sebagai
+`fuelLevelPercent`.
 
 Impor CSV memakai `POST ?r=transactions/import` dengan body JSON `{ "csv": "..." }`.
 Kolom dasar yang wajib: `Tanggal`, `Jenis`, `Nominal`. Kolom kendaraan opsional:
 `Kendaraan`, `JenisKendaraan`, `TipeBiaya`, `Odometer`, `Liter`, `LevelTangki`,
 `FullTank`, `Tangki`, `OdometerAwal`, `IntervalOliKm`, dan `IntervalOliBulan`.
-Kendaraan baru otomatis dibuat dari kolom metadata.
+Kendaraan baru otomatis dibuat dari kolom metadata. Kolom `LevelTangki` pada
+CSV tetap memakai persen (0–100).
 
 ## API aplikasi Android (token)
 

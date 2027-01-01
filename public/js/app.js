@@ -235,6 +235,9 @@
       "Odometer kendaraan tidak valid.": "Vehicle odometer is invalid.",
       "Jumlah liter wajib diisi untuk bahan bakar.": "Liters are required for fuel.",
       "Level tangki harus antara 0 dan 100 persen.": "Tank level must be between 0 and 100 percent.",
+      "Level tangki harus antara 0 dan {max} liter.": "Tank level must be between 0 and {max} liters.",
+      "Atur kapasitas tangki kendaraan di menu Kendaraan untuk mencatat level tangki dalam liter.": "Set the vehicle's tank capacity in the Vehicles menu to record tank level in liters.",
+      "Level tangki setelah isi (L)": "Tank level after refueling (L)",
       "Preferensi": "Preferences",
       "Periode anggaran": "Budget period",
       "Tentukan tanggal mulai siklus bulanan (1–31). Label periode mengikuti bulan mulai.": "Set the monthly cycle start date (1–31). Period labels follow the start month.",
@@ -337,7 +340,6 @@
       "Jenis biaya": "Cost type",
       "Kategori (opsional)": "Category (optional)",
       "Jumlah liter": "Liters",
-      "Level tangki setelah isi (%)": "Tank level after refueling (%)",
       "Tangki penuh": "Full tank",
       "mis. Pertamax di SPBU depan": "e.g. Fuel at the station",
       "Nominal harus lebih dari 0.": "Amount must be greater than 0.",
@@ -770,6 +772,10 @@
       minimumFractionDigits: digits || 0,
       maximumFractionDigits: digits || 0,
     });
+  }
+
+  function tankText(value) {
+    return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
   }
 
   function vehicleKindLabel(kind) {
@@ -2474,21 +2480,22 @@
               </label>
               <div class="flex flex-col gap-2" role="group" aria-labelledby="catat-fuel-level-label">
                 <div class="flex items-center justify-between gap-3">
-                  <label id="catat-fuel-level-label" for="catat-fuel-percent" class="font-label text-label-md text-light-on-surface">${tr('Level tangki setelah isi')}</label>
+                  <label id="catat-fuel-level-label" for="catat-tank-level" class="font-label text-label-md text-light-on-surface">${tr('Level tangki setelah isi')}</label>
                   <span id="catat-fuel-hint" class="font-label text-label-md text-light-primary"></span>
                 </div>
-                <div class="flex items-center gap-3">
+                <div id="catat-tank-controls" class="flex items-center gap-3">
                   <div class="flex-1 min-w-0 flex flex-col gap-1.5">
-                    <input id="catat-fuel-percent" name="fuelLevelPercent" type="range" min="0" max="100" step="1" value="100" class="w-full cursor-pointer" style="accent-color: rgb(var(--u-primary));">
+                    <input id="catat-tank-level" name="tankLevelLiters" type="range" min="0" max="100" step="0.01" value="100" class="w-full cursor-pointer" style="accent-color: rgb(var(--u-primary));">
                     <span class="flex justify-between font-body text-label-sm text-light-on-surface-variant">
-                      <span>0%</span><span>50%</span><span>100%</span>
+                      <span id="catat-tank-min">0 L</span><span id="catat-tank-mid">50 L</span><span id="catat-tank-max">100 L</span>
                     </span>
                   </div>
                   <span class="flex items-center gap-1.5 shrink-0">
-                    <input id="catat-fuel-percent-input" type="number" min="0" max="100" step="1" inputmode="numeric" value="100" aria-label="${tr('Level tangki setelah isi (%)')}" class="px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md tabular-nums text-right focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none" style="width:5.25rem;">
-                    <span class="font-label text-label-md text-light-on-surface-variant">%</span>
+                    <input id="catat-tank-input" type="number" min="0" max="100" step="0.01" inputmode="decimal" value="100" aria-label="${tr('Level tangki setelah isi (L)')}" class="px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md tabular-nums text-right focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none" style="width:5.5rem;">
+                    <span class="font-label text-label-md text-light-on-surface-variant">L</span>
                   </span>
                 </div>
+                <p id="catat-tank-note" class="hidden font-body text-label-md text-light-on-surface-variant">${tr('Atur kapasitas tangki kendaraan di menu Kendaraan untuk mencatat level tangki dalam liter.')}</p>
               </div>
             </div>
           </div>
@@ -2547,8 +2554,13 @@
     const vehicleOdometer = $('#catat-vehicle-odometer');
     const fuelFields = $('#catat-fuel-fields');
     const fuelLiters = $('#catat-fuel-liters');
-    const fuelPercent = $('#catat-fuel-percent');
-    const fuelPercentInput = $('#catat-fuel-percent-input');
+    const tankRange = $('#catat-tank-level');
+    const tankInput = $('#catat-tank-input');
+    const tankControls = $('#catat-tank-controls');
+    const tankNote = $('#catat-tank-note');
+    const tankMinLabel = $('#catat-tank-min');
+    const tankMidLabel = $('#catat-tank-mid');
+    const tankMaxLabel = $('#catat-tank-max');
     const fuelHint = $('#catat-fuel-hint');
     let vehicleTankSize = 0;
 
@@ -2562,14 +2574,46 @@
     }
 
     function updateFuelHint() {
-      const percent = fuelPercent.value !== '' ? Number(fuelPercent.value) : 100;
-      if (!Number.isFinite(percent)) {
+      if (!(vehicleTankSize > 0)) {
         fuelHint.textContent = '';
         return;
       }
-      fuelHint.textContent = vehicleTankSize
-        ? `${percent}% (≈${numText((vehicleTankSize * percent) / 100, 2)} L)`
-        : `${percent}%`;
+      const liters = Number(tankRange.value);
+      if (!Number.isFinite(liters)) {
+        fuelHint.textContent = '';
+        return;
+      }
+      const percent = Math.max(0, Math.min(100, Math.round((liters / vehicleTankSize) * 100)));
+      fuelHint.textContent = `${percent}%`;
+    }
+
+    function configureTankLevel(reset) {
+      const hasCapacity = vehicleTankSize > 0;
+      tankControls.classList.toggle('hidden', !hasCapacity);
+      tankNote.classList.toggle('hidden', hasCapacity);
+      if (!hasCapacity) {
+        fuelHint.textContent = '';
+        return;
+      }
+      const max = String(vehicleTankSize);
+      tankRange.min = '0';
+      tankRange.max = max;
+      tankRange.step = '0.01';
+      tankInput.min = '0';
+      tankInput.max = max;
+      tankInput.step = '0.01';
+      tankMinLabel.textContent = '0 L';
+      tankMidLabel.textContent = `${tankText(vehicleTankSize / 2)} L`;
+      tankMaxLabel.textContent = `${tankText(vehicleTankSize)} L`;
+      if (reset) {
+        tankRange.value = max;
+        tankInput.value = max;
+      } else {
+        const current = Math.max(0, Math.min(vehicleTankSize, Number(tankRange.value) || 0));
+        tankRange.value = String(current);
+        tankInput.value = String(current);
+      }
+      updateFuelHint();
     }
 
     function toggleFuelFields() {
@@ -2582,13 +2626,17 @@
       const category = currentCategory();
       const active = featureEnabled('vehicle') && type === 'expense' && category && category.vehicleId;
       vehicleSection.classList.toggle('hidden', !active);
-      if (!active) return;
+      if (!active) {
+        vehicleTankSize = 0;
+        return;
+      }
       vehicleName.textContent = category.vehicleName || '';
       vehicleIcon.textContent = category.vehicleKind === 'motorcycle' ? 'two_wheeler' : 'directions_car';
       vehicleTankSize = Number(category.vehicleTankSize) || 0;
       if (resetType) {
         vehicleTypeSelect.value = vehicleExpenseTypeFromCategoryName(category.name);
       }
+      configureTankLevel(resetType);
       toggleFuelFields();
     }
 
@@ -2600,31 +2648,31 @@
     bindCalculatorButtons(view());
 
     vehicleTypeSelect.addEventListener('change', toggleFuelFields);
-    fuelPercent.addEventListener('input', () => {
-      fuelPercentInput.value = fuelPercent.value;
+    tankRange.addEventListener('input', () => {
+      tankInput.value = tankRange.value;
       updateFuelHint();
     });
-    fuelPercentInput.addEventListener('input', () => {
-      if (fuelPercentInput.value === '') return;
-      const value = Number(fuelPercentInput.value);
+    tankInput.addEventListener('input', () => {
+      if (tankInput.value === '') return;
+      const value = Number(tankInput.value);
       if (!Number.isFinite(value)) return;
-      fuelPercent.value = String(Math.max(0, Math.min(100, Math.round(value))));
+      tankRange.value = String(Math.max(0, Math.min(vehicleTankSize, value)));
       updateFuelHint();
     });
-    fuelPercentInput.addEventListener('change', () => {
-      const raw = fuelPercentInput.value.trim();
+    tankInput.addEventListener('change', () => {
+      const raw = tankInput.value.trim();
       if (raw === '') {
-        fuelPercentInput.value = fuelPercent.value;
+        tankInput.value = tankRange.value;
         return;
       }
       const value = Number(raw);
       if (!Number.isFinite(value)) {
-        fuelPercentInput.value = fuelPercent.value;
+        tankInput.value = tankRange.value;
         return;
       }
-      const clamped = Math.max(0, Math.min(100, Math.round(value)));
-      fuelPercent.value = String(clamped);
-      fuelPercentInput.value = String(clamped);
+      const clamped = Math.max(0, Math.min(vehicleTankSize, Math.round(value * 100) / 100));
+      tankRange.value = String(clamped);
+      tankInput.value = String(clamped);
       updateFuelHint();
     });
 
@@ -2705,14 +2753,21 @@
             showError(tr('Jumlah liter wajib diisi untuk bahan bakar.'));
             return;
           }
-          const percent = fuelPercent.value !== '' ? Number(fuelPercent.value) : 100;
-          if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
-            showError(tr('Level tangki harus antara 0 dan 100 persen.'));
+          if (!(vehicleTankSize > 0)) {
+            showError(tr('Atur kapasitas tangki kendaraan di menu Kendaraan untuk mencatat level tangki dalam liter.'));
             return;
           }
+          const rawLevel = tankInput.value.trim();
+          const levelLiters = Number(rawLevel);
+          if (rawLevel === '' || !Number.isFinite(levelLiters)
+            || levelLiters < 0 || levelLiters > vehicleTankSize) {
+            showError(tr('Level tangki harus antara 0 dan {max} liter.', { max: tankText(vehicleTankSize) }));
+            return;
+          }
+          const percent = Math.max(0, Math.min(100, (levelLiters / vehicleTankSize) * 100));
           body.liters = liters;
-          body.fuelLevelPercent = percent;
-          body.fullTank = percent >= 100;
+          body.fuelLevelPercent = Math.round(percent * 100) / 100;
+          body.fullTank = levelLiters >= vehicleTankSize - 0.005;
         }
       }
 
@@ -3668,6 +3723,7 @@
 
   function vehicleDetailHTML(vehicle) {
     const stats = vehicle.stats || {};
+    const tankSize = Number(vehicle.tankSize) || 0;
     const oil = stats.oil || {};
     const weekly = stats.weekly || [];
     const maxWeek = Math.max(1, ...weekly.map((week) => week.total));
@@ -3688,7 +3744,7 @@
             (entry) => `
           <li class="flex items-center justify-between gap-3 px-4 py-3">
             <div class="min-w-0">
-              <p class="font-title text-title-md text-light-on-surface">${esc(dateLabel(entry.date))}${entry.fuelLevelPercent != null ? ` · ${numText(entry.fuelLevelPercent, 0)}% ${tr('setelah')}` : entry.fullTank ? ` · ${tr('tangki penuh')}` : ''}</p>
+              <p class="font-title text-title-md text-light-on-surface">${esc(dateLabel(entry.date))}${entry.fuelLevelPercent != null ? (tankSize > 0 ? ` · ${tankText((tankSize * Number(entry.fuelLevelPercent)) / 100)} L ${tr('setelah')}` : ` · ${numText(entry.fuelLevelPercent, 0)}% ${tr('setelah')}`) : entry.fullTank ? ` · ${tr('tangki penuh')}` : ''}</p>
               <p class="font-body text-label-md text-light-on-surface-variant">${numText(entry.odometer)} km · ${numText(entry.liters, 2)} L${entry.note ? ` · ${esc(entry.note)}` : ''}</p>
             </div>
             <div class="text-right shrink-0">
@@ -3957,6 +4013,13 @@
     const current = expense || {};
     const selectedType = current.vehicleExpenseType || 'fuel';
     const stats = vehicle.stats || {};
+    const tankSize = Number(vehicle.tankSize) || 0;
+    const currentPercent = current.fuelLevelPercent != null ? Number(current.fuelLevelPercent) : null;
+    const initialLevelLiters = tankSize > 0
+      ? (currentPercent != null
+          ? Math.max(0, Math.min(tankSize, Math.round((tankSize * currentPercent / 100) * 100) / 100))
+          : (current.fullTank === false ? null : Math.round(tankSize * 100) / 100))
+      : null;
     const initialOdometer = current.odometer != null
       ? current.odometer
       : (stats.lastOdometer != null ? stats.lastOdometer : vehicle.odometerStart);
@@ -4015,13 +4078,14 @@
               <input name="liters" type="number" min="0" max="10000" step="0.01" placeholder="0" value="${current.liters != null ? current.liters : ''}" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
             </label>
             <label class="flex flex-col gap-2">
-              <span class="font-label text-label-md text-light-on-surface">${tr('Level tangki setelah isi (%)')}</span>
-              <input id="vehicle-fuel-percent" name="fuelLevelPercent" type="number" min="0" max="100" step="1" placeholder="100" value="${current.fuelLevelPercent != null ? current.fuelLevelPercent : current.fullTank === false ? '' : '100'}" class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none">
+              <span class="font-label text-label-md text-light-on-surface">${tr('Level tangki setelah isi (L)')}</span>
+              <input id="vehicle-fuel-level" name="fuelLevelLiters" type="number" min="0" max="${tankSize > 0 ? tankSize : ''}" step="0.01" placeholder="${tankSize > 0 ? tankSize : '—'}" value="${initialLevelLiters != null ? initialLevelLiters : ''}"${tankSize > 0 ? '' : ' disabled'} class="w-full px-4 py-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none disabled:opacity-60">
             </label>
             <label class="flex items-center gap-2 pt-6 sm:pt-8">
               <input id="vehicle-full-tank" name="fullTank" type="checkbox"${current.fullTank === false ? '' : ' checked'} class="w-4 h-4 rounded border-light-outline-variant text-light-primary focus:ring-light-primary">
               <span class="font-body text-body-md text-light-on-surface">${tr('Tangki penuh')}</span>
             </label>
+            <p id="vehicle-fuel-level-note" class="${tankSize > 0 ? 'hidden ' : ''}sm:col-span-3 font-body text-label-md text-light-on-surface-variant">${tr('Atur kapasitas tangki kendaraan di menu Kendaraan untuk mencatat level tangki dalam liter.')}</p>
           </div>
           <label class="flex flex-col gap-2">
             <span class="font-label text-label-md text-light-on-surface">${tr('Catatan')}</span>
@@ -4060,20 +4124,34 @@
       fuelFields.classList.toggle('hidden', typeSelect.value !== 'fuel');
       applyAutoCategory();
     });
-    const percentInput = $('#vehicle-fuel-percent');
+    const levelInput = $('#vehicle-fuel-level');
     const fullTankInput = $('#vehicle-full-tank');
-    percentInput.addEventListener('input', () => {
-      if (percentInput.value !== '') {
-        fullTankInput.checked = Number(percentInput.value) >= 100;
-      }
-    });
-    fullTankInput.addEventListener('change', () => {
-      if (fullTankInput.checked) {
-        percentInput.value = '100';
-      } else if (percentInput.value === '100') {
-        percentInput.value = '';
-      }
-    });
+    if (tankSize > 0) {
+      levelInput.addEventListener('input', () => {
+        if (levelInput.value !== '') {
+          fullTankInput.checked = Number(levelInput.value) >= tankSize - 0.005;
+        }
+      });
+      levelInput.addEventListener('change', () => {
+        const raw = levelInput.value.trim();
+        if (raw === '') return;
+        const value = Number(raw);
+        if (!Number.isFinite(value)) {
+          levelInput.value = '';
+          return;
+        }
+        const clamped = Math.max(0, Math.min(tankSize, Math.round(value * 100) / 100));
+        levelInput.value = String(clamped);
+        fullTankInput.checked = clamped >= tankSize - 0.005;
+      });
+      fullTankInput.addEventListener('change', () => {
+        if (fullTankInput.checked) {
+          levelInput.value = String(tankSize);
+        } else if (levelInput.value !== '' && Number(levelInput.value) >= tankSize - 0.005) {
+          levelInput.value = '';
+        }
+      });
+    }
 
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -4092,11 +4170,27 @@
         errorBox.classList.remove('hidden');
         return;
       }
-      const percentValue = data.get('fuelLevelPercent');
-      if (type === 'fuel' && percentValue !== '' && (Number(percentValue) < 0 || Number(percentValue) > 100)) {
-        errorBox.textContent = tr('Level tangki harus antara 0 dan 100 persen.');
-        errorBox.classList.remove('hidden');
-        return;
+      let percentValue = null;
+      let fullTankValue = data.get('fullTank') === 'on';
+      if (type === 'fuel') {
+        if (!(tankSize > 0)) {
+          errorBox.textContent = tr('Atur kapasitas tangki kendaraan di menu Kendaraan untuk mencatat level tangki dalam liter.');
+          errorBox.classList.remove('hidden');
+          return;
+        }
+        const levelRaw = String(data.get('fuelLevelLiters') || '').trim();
+        if (levelRaw !== '') {
+          const levelLiters = Number(levelRaw);
+          if (!Number.isFinite(levelLiters) || levelLiters < 0 || levelLiters > tankSize) {
+            errorBox.textContent = tr('Level tangki harus antara 0 dan {max} liter.', { max: tankText(tankSize) });
+            errorBox.classList.remove('hidden');
+            return;
+          }
+          percentValue = Math.round(Math.max(0, Math.min(100, (levelLiters / tankSize) * 100)) * 100) / 100;
+          if (levelLiters >= tankSize - 0.005) fullTankValue = true;
+        } else if (fullTankValue) {
+          percentValue = 100;
+        }
       }
       const payload = {
         expenseType: type,
@@ -4107,8 +4201,8 @@
         categoryId: data.get('categoryId') ? Number(data.get('categoryId')) : null,
         odometer: data.get('odometer') ? Number(data.get('odometer')) : null,
         liters: type === 'fuel' && litersValue ? Number(litersValue) : null,
-        fullTank: type === 'fuel' ? data.get('fullTank') === 'on' : true,
-        fuelLevelPercent: type === 'fuel' && percentValue !== '' ? Number(percentValue) : null,
+        fullTank: type === 'fuel' ? fullTankValue : true,
+        fuelLevelPercent: type === 'fuel' ? percentValue : null,
       };
       const submit = form.querySelector('button[type="submit"]');
       submit.disabled = true;

@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.2] - 2027-01-01
+
+### Changed
+
+- Level tangki setelah isi pada form transaksi baru dan modal biaya kendaraan
+  kini diisi dalam liter, bukan persen. Slider dan input angka manual memakai
+  satuan liter sesuai kapasitas tangki kendaraan. Nilai liter dikonversi ke
+  persen untuk disimpan dan tetap kompatibel dengan API/mobile.
+- Riwayat bahan bakar menampilkan level tangki dalam liter jika kapasitas
+  tangki kendaraan tersedia.
+- Kapasitas tangki kendaraan perlu diatur sebelum mencatat level tangki dalam
+  liter; form menampilkan petunjuk jika kapasitas belum diisi.
+- Cache aset publik dinaikkan ke `20270101b`.
+
 ## [0.8.1] - 2027-01-01
 
 ### Added

@@ -31,7 +31,8 @@ aplikasi Android [UangKu Mobile](https://github.com/arifnurrohim/uangku-mobile).
 - Modul kendaraan opsional: BBM, konsumsi, servis, ganti oli, dan biaya lain.
 - Penghubung kategori ke kendaraan; transaksi baru pada kategori terhubung
   dapat mencatat tipe biaya, odometer, liter, dan level tangki. Level tangki
-  setelah isi dapat diatur lewat slider atau input angka manual yang tersinkron.
+  setelah isi diisi dalam liter lewat slider atau input angka manual yang
+  tersinkron, lalu dikonversi memakai kapasitas tangki kendaraan.
 - Ikon kategori mendukung ikon dasar dan emoji lokal tanpa dependensi layanan
   eksternal.
 - Impor CSV kendaraan lengkap dengan odometer, liter, level tangki, dan
