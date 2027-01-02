@@ -835,7 +835,7 @@ function migrate_legacy_accounts(PDO $pdo): void
 
 function seed_admin_account(PDO $pdo): void
 {
-    $username = trim((string) (getenv('UANGKU_ADMIN_USER') ?: 'arifnurrohim'));
+    $username = trim((string) (getenv('UANGKU_ADMIN_USER') ?: ''));
     if ($username === '') {
         return;
     }

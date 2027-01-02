@@ -212,8 +212,10 @@ port internal Web Station. Jika Host atau `X-Forwarded-Host` masih membawa
 
 Aturan akses:
 
-- Belum login atau belum login admin: `/admin` dan `/admin/*` diarahkan ke
-  `/admin/login`.
+- Jika database belum memiliki akun admin, membuka `/admin` menampilkan halaman
+  setup untuk membuat akun administrator pertama.
+- Setelah ada admin, `/admin` dan `/admin/*` yang belum login diarahkan ke
+  `/admin/login`; halaman setup otomatis tidak tersedia.
 - Akun regular yang sedang masuk tetap dapat membuka `/admin/login` dan melihat
   form login administrator. Login admin memakai sesi terpisah (`admin_uid`) dan
   tidak mengubah sesi publik (`uid`).
@@ -229,18 +231,24 @@ hapus, reset password, atur akses admin), kategori, transaksi, kendaraan,
 anggaran, urutan menu pengaturan global, toggle global urutan menu untuk semua
 akun, dan audit log aktivitas admin.
 
-Admin pertama dibuat otomatis saat database dimigrasi dan belum ada akun admin:
+Tidak ada username atau password admin default. Saat instalasi baru belum
+memiliki admin:
 
-- Username default: `arifnurrohim` (override: `UANGKU_ADMIN_USER`).
-- Password diambil dari `UANGKU_ADMIN_PASSWORD` sebelum database pertama kali
-  dibuat. Jika variabel itu kosong, server membuat password acak dan menulisnya
-  ke `data/admin-initial-password.txt` (di luar document root, permission 0600).
+1. Buka `/admin` di browser.
+2. Isi username (3–30 karakter: huruf, angka, titik, garis bawah, atau strip)
+   dan kata sandi minimal 6 karakter pada halaman **Setup Admin**.
+3. Setelah akun admin pertama dibuat, kamu langsung masuk ke panel admin.
+   Halaman setup otomatis ditolak jika sudah ada akun admin.
 
-Baca file tersebut, login, lalu **segera ganti password** lewat menu
-**Akun → Edit** dan hapus file `data/admin-initial-password.txt`. Jika database
-sudah punya admin, seed tidak menimpa password akun yang ada.
+Opsi otomatis tetap tersedia bila diperlukan: set `UANGKU_ADMIN_USER` sebelum
+database pertama kali dibuat untuk membuat admin dari environment. Jika
+`UANGKU_ADMIN_PASSWORD` juga diisi, password itu yang dipakai; jika kosong,
+server membuat password acak dan menulisnya ke `data/admin-initial-password.txt`
+(di luar document root, permission 0600). Baca file tersebut lalu ganti password
+lewat **Akun → Edit** dan hapus file tersebut. Tanpa `UANGKU_ADMIN_USER`, seed
+otomatis tidak membuat akun admin.
 
-Aset admin memakai versi `?v=20261215a` di `public/admin/index.php`. Jika
+Aset admin memakai versi `?v=20270102b` di `public/admin/index.php`. Jika
 `admin.css` atau `admin.js` diubah, naikkan versi tersebut agar browser tidak
 memakai file lama.
 
@@ -251,11 +259,12 @@ memakai file lama.
    **Jangan menghapus atau menimpa folder `data/`**.
 3. Jika memakai Cloudflare, buka dashboard Cloudflare → **Caching → Purge Cache**
    (Purge Everything), minimal untuk `/`, `/app.html`, `/js/*`, `/css/*`,
-   `/login.html`, dan `/register.html`.
+   `/login.html`, `/register.html`, dan `/admin/*`.
 4. Buka situs, lalu **hard reload**: `Ctrl+Shift+R` (desktop) atau hapus data situs
    di browser mobile.
-5. File HTML versi ini memakai `?v=20270102a` pada CSS/JS dan `?v=7.3.1` pada
-   Font Awesome untuk membantu menghindari cache lama. Jika mengubah file JS/CSS
+5. File HTML publik versi ini memakai `?v=20270102a` pada CSS/JS, aset admin
+   memakai `?v=20270102b`, dan Font Awesome memakai `?v=7.3.1` untuk membantu
+   menghindari cache lama. Jika mengubah file JS/CSS
    lagi, naikkan nilai `v`.
 
 Gejala seperti `api.demo is not a function` berarti browser/Cloudflare masih
@@ -332,7 +341,11 @@ Harus muncul JSON:
 Lalu cek login, ringkasan, tambah transaksi, anggaran, grafik, pengaturan,
 kategori, serta ekspor/impor CSV dari UI. Cek juga panel admin:
 
-- Buka `/admin` tanpa login → harus diarahkan ke `/admin/login`.
+- Instalasi baru tanpa admin: buka `/admin` → tampil halaman **Setup Admin**,
+  lalu buat akun admin pertama dan pastikan halaman setup tidak bisa dipakai
+  lagi setelahnya.
+- Buka `/admin` tanpa login setelah ada admin → harus diarahkan ke
+  `/admin/login`.
 - Buka `/admin` saat masuk sebagai akun biasa → diarahkan ke form login admin;
   mencoba login dengan akun biasa → pesan **Akun ini bukan admin**.
 - Login sebagai admin → dashboard admin tampil.
@@ -444,9 +457,11 @@ Zona waktu default `Asia/Jakarta`. Ubah baris `date_default_timezone_set(...)` d
 
 - Jangan pernah menaruh `data/` di dalam `public/`.
 - Wajib HTTPS agar cookie session tidak dikirim lewat koneksi terbuka.
-- Ganti password admin default setelah login pertama dan jangan membagikan URL
-  `/admin`. Panel admin memakai session server-side dan CSRF; jangan menonaktifkan
-  `public/.htaccess` karena header `Authorization` mobile juga bergantung padanya.
+- Gunakan kata sandi admin yang kuat dan jangan membagikan URL `/admin`.
+  Segera klaim akun admin pertama setelah instalasi baru agar halaman setup
+  tidak terbuka untuk orang lain. Panel admin memakai session server-side dan
+  CSRF; jangan menonaktifkan `public/.htaccess` karena header `Authorization`
+  mobile juga bergantung padanya.
 - Akun admin memiliki akses penuh ke seluruh data pengguna. Berikan akses admin
   hanya ke akun tepercaya.
 - Demo publik otomatis kedaluwarsa (24 jam) dan dibatasi 50 akun. Jika tidak

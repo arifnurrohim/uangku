@@ -46,9 +46,10 @@ aplikasi Android [UangKu Mobile](https://github.com/arifnurrohim/uangku-mobile).
 - API sinkronisasi `GET sync` untuk mobile offline-first.
 - Panel admin tersembunyi di `/admin` (tanpa link publik) untuk mengelola akun,
   kategori, transaksi, kendaraan, anggaran, dan audit log dengan proteksi
-  server-side serta CSRF. Login admin memakai sesi terpisah; akun regular yang
-  membuka `/admin` diarahkan ke form login administrator tanpa kehilangan sesi
-  publiknya.
+  server-side serta CSRF. Tanpa akun admin default, instalasi baru menampilkan
+  halaman setup di `/admin` untuk membuat administrator pertama. Login admin
+  memakai sesi terpisah; akun regular yang membuka `/admin` diarahkan ke form
+  login administrator tanpa kehilangan sesi publiknya.
 
 ## Kebutuhan
 

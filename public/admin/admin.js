@@ -13,7 +13,7 @@
   const sidebar = document.getElementById('admin-sidebar');
   const backdrop = document.getElementById('mobile-backdrop');
   const state = {
-    csrf: boot ? boot.csrfToken : '',
+    csrf: boot ? boot.csrfToken : (body.dataset.setupCsrf || ''),
     user: boot ? boot.user : null,
     options: null,
   };
@@ -1162,6 +1162,47 @@
     });
   }
 
+  function setupSetup() {
+    const form = document.getElementById('admin-setup-form');
+    const errorEl = document.getElementById('admin-setup-error');
+    const submit = document.getElementById('admin-setup-submit');
+    if (!form || !errorEl || !submit) return;
+    function showError(message) {
+      errorEl.textContent = message;
+      errorEl.classList.add('show');
+    }
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      errorEl.classList.remove('show');
+      const username = String(form.elements.username.value || '').trim();
+      const password = String(form.elements.password.value || '');
+      const confirmPassword = String(form.elements.confirmPassword.value || '');
+      if (!/^[A-Za-z0-9._-]{3,30}$/.test(username)) {
+        showError('Username 3–30 karakter, hanya huruf, angka, titik, garis bawah, atau strip.');
+        return;
+      }
+      if (password.length < 6) {
+        showError('Kata sandi minimal 6 karakter.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        showError('Konfirmasi kata sandi tidak sesuai.');
+        return;
+      }
+      const original = submit.textContent;
+      submit.disabled = true;
+      submit.textContent = 'Membuat akun…';
+      try {
+        await api('auth/setup', { method: 'POST', body: { username, password, confirmPassword } });
+        window.location.href = ADMIN_URL;
+      } catch (err) {
+        showError(err.message);
+        submit.disabled = false;
+        submit.textContent = original;
+      }
+    });
+  }
+
   function setupApp() {
     document.querySelectorAll('[data-nav]').forEach((link) => {
       link.addEventListener('click', (event) => {
@@ -1196,7 +1237,9 @@
     navigate(currentPathPage(), false);
   }
 
-  if (pageMode === 'login') {
+  if (pageMode === 'setup') {
+    setupSetup();
+  } else if (pageMode === 'login') {
     setupLogin();
   } else {
     setupApp();

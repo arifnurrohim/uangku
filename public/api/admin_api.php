@@ -876,8 +876,92 @@ function admin_explicit_user_id(array $body = []): ?int
     return require_int($raw, 1, PHP_INT_MAX);
 }
 
+function admin_require_setup_csrf(): void
+{
+    $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+    $expected = $_SESSION['admin_setup_csrf'] ?? '';
+    if (!is_string($token) || $token === '' || !is_string($expected) || $expected === '' || !hash_equals($expected, $token)) {
+        respond(['error' => 'Token keamanan setup tidak valid. Muat ulang halaman.'], 419);
+    }
+}
+
 function admin_dispatch(string $method, string $route): void
 {
+    if ($route === 'admin/auth/setup') {
+        if ($method !== 'POST') {
+            respond(['error' => 'Metode tidak diizinkan.'], 405);
+        }
+        $pdo = db();
+        if (admin_admin_count($pdo) > 0) {
+            unset($_SESSION['admin_setup_csrf']);
+            respond(['error' => 'Akun admin sudah tersedia. Silakan masuk.'], 409);
+        }
+        admin_require_setup_csrf();
+
+        $body = json_body();
+        $username = trim((string) ($body['username'] ?? ''));
+        $password = (string) ($body['password'] ?? '');
+        $confirmPassword = (string) ($body['confirmPassword'] ?? '');
+        $usernameError = admin_validate_username($username);
+        if ($usernameError !== null) {
+            respond(['error' => $usernameError], 400);
+        }
+        if (strlen($password) < 6) {
+            respond(['error' => 'Kata sandi minimal 6 karakter.'], 400);
+        }
+        if (!hash_equals($password, $confirmPassword)) {
+            respond(['error' => 'Konfirmasi kata sandi tidak sesuai.'], 400);
+        }
+
+        $check = $pdo->prepare('SELECT id FROM users WHERE username = ?');
+        $check->execute([$username]);
+        if ($check->fetchColumn() !== false) {
+            respond(['error' => 'Username sudah dipakai.'], 409);
+        }
+
+        $pdo->beginTransaction();
+        try {
+            $insert = $pdo->prepare(
+                'INSERT INTO users (username, password_hash, is_admin)
+                 SELECT ?, ?, 1
+                 WHERE NOT EXISTS (SELECT 1 FROM users WHERE is_admin = 1)'
+            );
+            $insert->execute([$username, password_hash($password, PASSWORD_DEFAULT)]);
+            if ($insert->rowCount() !== 1) {
+                $pdo->rollBack();
+                unset($_SESSION['admin_setup_csrf']);
+                respond(['error' => 'Akun admin sudah tersedia. Silakan masuk.'], 409);
+            }
+            $id = (int) $pdo->lastInsertId();
+            create_default_categories(open_account_db($id, $username), $id);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        $createdStmt = $pdo->prepare('SELECT created_at FROM users WHERE id = ?');
+        $createdStmt->execute([$id]);
+        $createdAt = (string) ($createdStmt->fetchColumn() ?: '');
+
+        session_regenerate_id(true);
+        $_SESSION['admin_uid'] = $id;
+        unset($_SESSION['admin_csrf'], $_SESSION['admin_setup_csrf']);
+        $csrf = admin_csrf_token();
+        admin_audit('setup', 'admin', $id, 'Membuat akun admin pertama');
+        respond([
+            'user' => [
+                'id' => $id,
+                'username' => $username,
+                'isAdmin' => true,
+                'createdAt' => $createdAt,
+            ],
+            'csrfToken' => $csrf,
+        ], 201);
+    }
+
     if ($route === 'admin/auth/login') {
         if ($method !== 'POST') {
             respond(['error' => 'Metode tidak diizinkan.'], 405);

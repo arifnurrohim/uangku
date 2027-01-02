@@ -83,6 +83,22 @@ function admin_page_user(string $dataDir): ?array
     }
 }
 
+function admin_page_has_admin(string $dataDir): bool
+{
+    $dbFile = $dataDir . '/uangku.db';
+    if (!is_file($dbFile)) {
+        return false;
+    }
+    try {
+        $pdo = new PDO('sqlite:' . $dbFile);
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $count = $pdo->query('SELECT COUNT(*) FROM users WHERE is_admin = 1')->fetchColumn();
+        return (int) $count > 0;
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
 $sessionUser = admin_page_user($dataDir);
 if (empty($_SESSION['admin_uid']) || $sessionUser === null) {
     unset($_SESSION['admin_uid']);
@@ -105,7 +121,66 @@ function admin_page_assets(string $assetRoot, string $adminBase, string $version
     ];
 }
 
-$assets = admin_page_assets($assetRoot, $adminBase, '20261215a');
+$assets = admin_page_assets($assetRoot, $adminBase, '20270102b');
+$hasAdmin = admin_page_has_admin($dataDir);
+
+if (!$hasAdmin) {
+    if ($isLoginPath || $relative !== '/') {
+        header('Location: ' . $adminUrl, true, 302);
+        exit;
+    }
+    if (empty($_SESSION['admin_setup_csrf']) || !is_string($_SESSION['admin_setup_csrf']) || strlen($_SESSION['admin_setup_csrf']) < 32) {
+        $_SESSION['admin_setup_csrf'] = bin2hex(random_bytes(32));
+    }
+    $setupCsrf = $_SESSION['admin_setup_csrf'];
+    ?>
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <title>Setup Admin — UangKu</title>
+  <link rel="stylesheet" href="<?= admin_page_escape($assets['tailwind']) ?>">
+  <link rel="stylesheet" href="<?= admin_page_escape($assets['adminCss']) ?>">
+</head>
+<body class="admin-body" data-page="setup" data-api="<?= admin_page_escape($apiBase) ?>" data-login-url="<?= admin_page_escape($loginUrl) ?>" data-admin-url="<?= admin_page_escape($adminUrl) ?>" data-setup-csrf="<?= admin_page_escape($setupCsrf) ?>">
+  <main class="admin-login">
+    <section class="login-card setup-card">
+      <div class="login-brand">
+        <span class="brand-mark">U</span>
+        <div>
+          <h1>Setup Admin</h1>
+          <p>Akun administrator pertama</p>
+        </div>
+      </div>
+      <p class="login-hint">Belum ada akun administrator. Buat akun admin pertama untuk membuka panel UangKu Admin.</p>
+      <form id="admin-setup-form" novalidate>
+        <p id="admin-setup-error" class="login-error" role="alert"></p>
+        <div class="field" style="margin-bottom:12px">
+          <label for="setup-username">Username</label>
+          <input id="setup-username" name="username" class="input" type="text" autocomplete="username" minlength="3" maxlength="30" pattern="[A-Za-z0-9._-]{3,30}" required autofocus>
+        </div>
+        <p class="form-note" style="margin:-6px 0 12px">3–30 karakter: huruf, angka, titik, garis bawah, atau strip.</p>
+        <div class="field" style="margin-bottom:12px">
+          <label for="setup-password">Kata sandi</label>
+          <input id="setup-password" name="password" class="input" type="password" autocomplete="new-password" minlength="6" required>
+        </div>
+        <div class="field" style="margin-bottom:18px">
+          <label for="setup-confirm-password">Ulangi kata sandi</label>
+          <input id="setup-confirm-password" name="confirmPassword" class="input" type="password" autocomplete="new-password" minlength="6" required>
+        </div>
+        <button id="admin-setup-submit" class="btn btn-primary" type="submit" style="width:100%">Buat akun admin</button>
+      </form>
+    </section>
+  </main>
+  <div id="toast-root" class="toast-root"></div>
+  <script src="<?= admin_page_escape($assets['adminJs']) ?>"></script>
+</body>
+</html>
+    <?php
+    exit;
+}
 
 if (!$isAdmin && !$isLoginPath) {
     header('Location: ' . $loginUrl, true, 302);

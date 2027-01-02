@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.8.4] - 2027-01-02
+
+### Added
+
+- Halaman **Setup Admin** di `/admin/` untuk membuat akun administrator pertama
+  saat database belum memiliki admin.
+
+### Changed
+
+- Menghapus username admin default `arifnurrohim`; seed otomatis hanya berjalan
+  jika `UANGKU_ADMIN_USER` di-set secara eksplisit.
+- Setup admin pertama memerlukan username valid, kata sandi minimal 6 karakter,
+  konfirmasi kata sandi, dan token CSRF; endpoint setup ditolak setelah ada
+  akun admin.
+- Aset admin dinaikkan ke `20270102b`.
+
 ## [0.8.3] - 2027-01-02
 
 ### Added

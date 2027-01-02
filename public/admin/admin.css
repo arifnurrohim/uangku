@@ -49,6 +49,10 @@
   box-shadow: 0 18px 50px rgb(var(--u-inverse-surface, 47 48 54) / .12);
 }
 
+.login-card.setup-card {
+  width: min(440px, 100%);
+}
+
 .login-brand {
   display: flex;
   align-items: center;
