@@ -838,3 +838,290 @@
     transform: none;
   }
 }
+
+/* Landing page: Android app */
+.landing-android {
+  display: grid;
+  gap: 2.5rem;
+  align-items: center;
+}
+.landing-android-copy {
+  min-width: 0;
+}
+.landing-android-copy .landing-section-lead {
+  max-width: 35rem;
+}
+.landing-android-points {
+  display: grid;
+  gap: .7rem;
+  margin-top: 1.5rem;
+}
+.landing-android-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: .65rem;
+  color: rgb(var(--u-on-surface-variant));
+  font-size: .9rem;
+  line-height: 1.5;
+}
+.landing-android-points .material-symbols-outlined {
+  flex-shrink: 0;
+  margin-top: .05rem;
+  color: rgb(var(--u-primary));
+  font-size: 20px;
+}
+.landing-android-actions {
+  margin-top: 1.65rem;
+}
+.landing-android-note {
+  margin-top: 1rem;
+  color: rgb(var(--u-on-surface-variant));
+  font-size: .78rem;
+  line-height: 1.55;
+}
+.landing-android-note strong {
+  color: rgb(var(--u-on-surface));
+  font-weight: 600;
+}
+.landing-android-visual {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding-block: .5rem;
+}
+.landing-android-glow {
+  position: absolute;
+  inset: 4% 8%;
+  z-index: -1;
+  background: radial-gradient(circle at 50% 45%, rgb(var(--u-primary) / .28), transparent 66%);
+  filter: blur(30px);
+}
+.landing-phone {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 17.5rem);
+  padding: .55rem;
+  border-radius: 2.35rem;
+  border: 1px solid rgb(var(--u-outline-variant) / .65);
+  background-color: rgb(var(--u-inverse-surface));
+  box-shadow: 0 34px 70px -36px rgb(var(--u-inverse-surface) / .65);
+}
+.landing-phone-notch {
+  position: absolute;
+  top: .95rem;
+  left: 50%;
+  z-index: 2;
+  width: 4.6rem;
+  height: .42rem;
+  border-radius: 9999px;
+  background-color: rgb(var(--u-inverse-surface) / .82);
+  transform: translateX(-50%);
+}
+.landing-phone-screen {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  min-height: 26rem;
+  padding: 1.45rem 1rem 4.25rem;
+  border-radius: 1.9rem;
+  background-color: rgb(var(--u-surface));
+  overflow: hidden;
+}
+.landing-phone-top {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.landing-phone-app {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: .55rem;
+  background-color: rgb(var(--u-primary));
+  color: rgb(var(--u-on-primary));
+}
+.landing-phone-app .material-symbols-outlined {
+  font-size: 16px;
+}
+.landing-phone-title {
+  color: rgb(var(--u-on-surface));
+  font-family: Plus Jakarta Sans, sans-serif;
+  font-size: .9rem;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+.landing-phone-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .28rem;
+  margin-left: auto;
+  padding: .18rem .45rem;
+  border-radius: 9999px;
+  background-color: rgb(var(--u-success-container));
+  color: rgb(var(--u-on-success-container));
+  font-size: .58rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.landing-phone-pill::before {
+  content: "";
+  width: .34rem;
+  height: .34rem;
+  border-radius: 9999px;
+  background-color: currentColor;
+}
+.landing-phone-balance {
+  padding: .8rem .85rem;
+  border-radius: 1rem;
+  border: 1px solid rgb(var(--u-primary) / .18);
+  background:
+    radial-gradient(circle at 92% 12%, rgb(var(--u-secondary) / .16), transparent 44%),
+    linear-gradient(135deg, rgb(var(--u-primary) / .16), rgb(var(--u-surface-container-low)) 70%);
+}
+.landing-phone-balance span {
+  display: block;
+  color: rgb(var(--u-on-surface-variant));
+  font-size: .62rem;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.landing-phone-balance strong {
+  display: block;
+  margin-top: .22rem;
+  color: rgb(var(--u-on-surface));
+  font-family: Plus Jakarta Sans, sans-serif;
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -.03em;
+  white-space: nowrap;
+}
+.landing-phone-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .5rem;
+}
+.landing-phone-grid > div {
+  min-width: 0;
+  padding: .55rem .6rem;
+  border-radius: .85rem;
+  border: 1px solid rgb(var(--u-outline-variant) / .35);
+  background-color: rgb(var(--u-surface-container-low));
+}
+.landing-phone-grid span {
+  display: block;
+  color: rgb(var(--u-on-surface-variant));
+  font-size: .58rem;
+  font-weight: 500;
+}
+.landing-phone-grid strong {
+  display: block;
+  margin-top: .15rem;
+  color: rgb(var(--u-on-surface));
+  font-family: Red Hat Mono, monospace;
+  font-size: .66rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.landing-phone-list {
+  display: flex;
+  flex-direction: column;
+  gap: .6rem;
+  padding-top: .7rem;
+  border-top: 1px solid rgb(var(--u-outline-variant) / .4);
+}
+.landing-phone-row {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.landing-phone-row-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: .65rem;
+}
+.landing-phone-row-icon .material-symbols-outlined {
+  font-size: 16px;
+}
+.landing-phone-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.landing-phone-row > div strong,
+.landing-phone-row > div span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.landing-phone-row strong {
+  color: rgb(var(--u-on-surface));
+  font-size: .7rem;
+  font-weight: 600;
+}
+.landing-phone-row > div span {
+  margin-top: .06rem;
+  color: rgb(var(--u-on-surface-variant));
+  font-size: .58rem;
+}
+.landing-phone-row em {
+  color: rgb(var(--u-on-surface));
+  font-family: Red Hat Mono, monospace;
+  font-size: .63rem;
+  font-style: normal;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.landing-phone-row em.landing-phone-amount-income {
+  color: rgb(var(--u-success));
+}
+.landing-android-badge {
+  position: absolute;
+  bottom: .45rem;
+  left: max(.25rem, calc(50% - 10.75rem));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  max-width: min(15rem, calc(100% - .5rem));
+  padding: .62rem .75rem;
+  border-radius: 1rem;
+  border: 1px solid rgb(var(--u-outline-variant) / .55);
+  background-color: rgb(var(--u-surface-container-high));
+  box-shadow: 0 18px 36px -24px rgb(var(--u-inverse-surface) / .55);
+}
+.landing-android-badge .landing-float-icon {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.landing-android-badge .landing-float-icon .material-symbols-outlined {
+  font-size: 16px;
+}
+.landing-android-badge .landing-float-title {
+  font-size: .74rem;
+}
+.landing-android-badge .landing-float-sub {
+  font-size: .64rem;
+  line-height: 1.35;
+}
+@media (min-width: 768px) {
+  .landing-android {
+    grid-template-columns: minmax(0, 1.06fr) minmax(0, .94fr);
+    gap: 2.75rem;
+  }
+  .landing-android-visual {
+    padding-block: .25rem;
+  }
+}
+@media (min-width: 1024px) {
+  .landing-android {
+    gap: 4rem;
+  }
+}

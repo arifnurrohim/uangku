@@ -15,7 +15,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Red+Hat+Mono:wght@500;600&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
   <link rel="stylesheet" href="assets/fontawesome/css/all.min.css?v=7.3.1">
-  <link rel="stylesheet" href="css/tailwind.css?v=20270101b">
+  <link rel="stylesheet" href="css/tailwind.css?v=20270102a">
 </head>
 <body class="landing-page">
   <div class="landing-wrap">
@@ -29,6 +29,7 @@
         <nav class="landing-nav" aria-label="Navigasi halaman">
           <a href="#fitur">Fitur</a>
           <a href="#cara-kerja">Cara kerja</a>
+          <a href="#android">Android</a>
           <a href="#privasi">Privasi</a>
         </nav>
 
@@ -212,6 +213,110 @@
         </div>
       </section>
 
+      <section id="android" class="landing-section landing-section-alt">
+        <div class="landing-container">
+          <div class="landing-android">
+            <div class="landing-android-copy">
+              <span class="landing-kicker">Aplikasi Android</span>
+              <h2 class="landing-section-title">Ingin mencoba UangKu lewat aplikasi Android?</h2>
+              <p class="landing-section-lead">Bawa catatan keuanganmu ke HP. Aplikasi Android UangKu bekerja offline-first dan dapat disinkronkan dengan akun UangKu Web.</p>
+
+              <ul class="landing-android-points">
+                <li>
+                  <span class="material-symbols-outlined" aria-hidden="true">cloud_off</span>
+                  <span>Catat transaksi saat offline, lalu sinkronkan ketika koneksi tersedia.</span>
+                </li>
+                <li>
+                  <span class="material-symbols-outlined" aria-hidden="true">sync</span>
+                  <span>Terhubung ke server UangKu yang sama dengan versi web.</span>
+                </li>
+                <li>
+                  <span class="material-symbols-outlined" aria-hidden="true">phone_android</span>
+                  <span>Unduh APK terbaru untuk perangkat Android arm32 dan arm64.</span>
+                </li>
+              </ul>
+
+              <div class="landing-cta-row landing-android-actions">
+                <a href="https://github.com/arifnurrohim/uangku-mobile/releases/latest" target="_blank" rel="noopener noreferrer" class="landing-btn landing-btn-primary landing-btn-lg">
+                  <span class="material-symbols-outlined" aria-hidden="true">download</span>
+                  <span>Unduh APK terbaru</span>
+                </a>
+                <a href="https://github.com/arifnurrohim/uangku-mobile" target="_blank" rel="noopener noreferrer" class="landing-btn landing-btn-secondary landing-btn-lg">
+                  <span class="material-symbols-outlined" aria-hidden="true">code</span>
+                  <span>Lihat repo GitHub</span>
+                </a>
+              </div>
+              <p class="landing-android-note">Tautan unduhan mengarah ke halaman GitHub Releases resmi <strong>arifnurrohim/uangku-mobile</strong>.</p>
+            </div>
+
+            <div class="landing-android-visual" role="img" aria-label="Contoh tampilan aplikasi Android UangKu dengan saldo bulan ini, pemasukan, pengeluaran, dan daftar transaksi.">
+              <div class="landing-android-glow" aria-hidden="true"></div>
+              <div class="landing-phone">
+                <div class="landing-phone-notch" aria-hidden="true"></div>
+                <div class="landing-phone-screen">
+                  <div class="landing-phone-top">
+                    <span class="landing-phone-app"><span class="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span></span>
+                    <span class="landing-phone-title">UangKu</span>
+                    <span class="landing-phone-pill">Offline</span>
+                  </div>
+
+                  <div class="landing-phone-balance">
+                    <span>Saldo bulan ini</span>
+                    <strong>Rp 6.850.000</strong>
+                  </div>
+
+                  <div class="landing-phone-grid">
+                    <div>
+                      <span>Pemasukan</span>
+                      <strong>Rp 9.200.000</strong>
+                    </div>
+                    <div>
+                      <span>Pengeluaran</span>
+                      <strong>Rp 2.350.000</strong>
+                    </div>
+                  </div>
+
+                  <div class="landing-phone-list">
+                    <div class="landing-phone-row">
+                      <span class="landing-phone-row-icon landing-tone-secondary"><span class="material-symbols-outlined" aria-hidden="true">restaurant</span></span>
+                      <div>
+                        <strong>Makan siang</strong>
+                        <span>Hari ini · Makanan</span>
+                      </div>
+                      <em>−Rp 35.000</em>
+                    </div>
+                    <div class="landing-phone-row">
+                      <span class="landing-phone-row-icon landing-tone-primary"><span class="material-symbols-outlined" aria-hidden="true">directions_bus</span></span>
+                      <div>
+                        <strong>Transportasi</strong>
+                        <span>Kemarin · Transportasi</span>
+                      </div>
+                      <em>−Rp 18.000</em>
+                    </div>
+                    <div class="landing-phone-row">
+                      <span class="landing-phone-row-icon landing-tone-success"><span class="material-symbols-outlined" aria-hidden="true">payments</span></span>
+                      <div>
+                        <strong>Gaji bulanan</strong>
+                        <span>1 Des · Pemasukan</span>
+                      </div>
+                      <em class="landing-phone-amount-income">+Rp 8.500.000</em>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="landing-android-badge" aria-hidden="true">
+                <span class="landing-float-icon"><span class="material-symbols-outlined">sync</span></span>
+                <div>
+                  <p class="landing-float-title">Sinkron otomatis</p>
+                  <p class="landing-float-sub">Data lokal tetap aman saat offline</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section id="privasi" class="landing-section">
         <div class="landing-container">
           <div class="landing-privacy">
@@ -276,6 +381,8 @@
         <nav class="landing-footer-links" aria-label="Tautan footer">
           <a href="#fitur">Fitur</a>
           <a href="#cara-kerja">Cara kerja</a>
+          <a href="#android">Android</a>
+          <a href="https://github.com/arifnurrohim/uangku-mobile" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a href="login.html">Masuk</a>
           <a href="register.html">Buat akun</a>
         </nav>
@@ -283,7 +390,7 @@
     </footer>
   </div>
 
-  <script src="js/api.js?v=20270101b"></script>
+  <script src="js/api.js?v=20270102a"></script>
   <script>
     (function () {
       const demoBtn = document.getElementById('landing-demo-btn');

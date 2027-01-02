@@ -16,7 +16,9 @@ HTML + Tailwind + JavaScript murni yang sudah dikompilasi.
 ## Fitur terbaru
 
 - **Landing page publik**: halaman awal `/` menampilkan ringkasan fitur,
-  ajakan membuat akun, masuk, dan tombol coba demo. Aplikasi utama dilayani dari
+  ajakan membuat akun, masuk, dan tombol coba demo. Tersedia juga seksi
+  aplikasi Android dengan tautan ke repo `arifnurrohim/uangku-mobile` dan
+  unduhan APK terbaru dari GitHub Releases. Aplikasi utama dilayani dari
   `app.html`; pengunjung yang sudah login diarahkan otomatis ke aplikasi.
 - **Periode anggaran fleksibel**: mulai tanggal **1–31** (custom). Label periode
   mengikuti bulan mulai (contoh: 25 Des–24 Jan = Desember). Untuk tanggal 29–31,
@@ -252,7 +254,7 @@ memakai file lama.
    `/login.html`, dan `/register.html`.
 4. Buka situs, lalu **hard reload**: `Ctrl+Shift+R` (desktop) atau hapus data situs
    di browser mobile.
-5. File HTML versi ini memakai `?v=20270101b` pada CSS/JS dan `?v=7.3.1` pada
+5. File HTML versi ini memakai `?v=20270102a` pada CSS/JS dan `?v=7.3.1` pada
    Font Awesome untuk membantu menghindari cache lama. Jika mengubah file JS/CSS
    lagi, naikkan nilai `v`.
 

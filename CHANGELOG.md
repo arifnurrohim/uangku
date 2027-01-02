@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.3] - 2027-01-02
+
+### Added
+
+- Seksi aplikasi Android di landing page dengan tautan ke repositori
+  `arifnurrohim/uangku-mobile` dan unduhan APK terbaru melalui GitHub Releases.
+- Banner README di `docs/screenshots/og.png` untuk memperjelas identitas UangKu
+  Web.
+
+### Changed
+
+- Cache aset publik dinaikkan ke `20270102a`.
+
 ## [0.8.2] - 2027-01-01
 
 ### Changed

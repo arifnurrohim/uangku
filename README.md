@@ -1,5 +1,9 @@
 # UangKu Web
 
+<p align="center">
+  <img src="docs/screenshots/og.png" alt="UangKu Web — Personal finance tracker berbasis PHP + SQLite" width="720">
+</p>
+
 Aplikasi keuangan pribadi berbasis PHP + SQLite untuk Synology Web Station.
 Frontend memakai HTML, Tailwind CSS yang sudah dikompilasi, dan JavaScript tanpa
 framework. Data disimpan di luar document root dan dapat disinkronkan dengan
@@ -8,7 +12,8 @@ aplikasi Android [UangKu Mobile](https://github.com/arifnurrohim/uangku-mobile).
 ## Fitur
 
 - Landing page publik sebelum login dengan akses ke fitur, pendaftaran, masuk,
-  dan akun demo.
+  dan akun demo, serta seksi aplikasi Android dengan tautan repo dan unduhan
+  APK terbaru.
 - Nominal cepat yang dapat diatur per akun serta kalkulator nominal pada form
   transaksi, anggaran, dan kendaraan.
 - Ringkasan pemasukan, pengeluaran, saldo, dan anggaran per periode fiskal 1–31.
